@@ -36,8 +36,11 @@ public partial class MainViewModel
 {
     private List<HistorySource> _historySources = [];
 
-    private async Task AskHistoryAsync(string question)
+    private async Task AskHistoryAsync(string question, bool pushSubject = true)
     {
+        if (pushSubject)
+            PushSubject(Nekomata.Core.Guardian.Context.Subject.Create(Nekomata.Core.Guardian.Context.SubjectKind.HistoryQuery,
+                "history:" + question.Trim().ToLowerInvariant(), question.Trim(), "", DateTimeOffset.Now, "history"));
         Think("Searching email, chats and notes");
         GuardianPresenceState = Nekomata.UI.Controls.Common.GuardianPresenceState.Thinking;
         try

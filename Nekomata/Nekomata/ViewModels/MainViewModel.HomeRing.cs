@@ -42,6 +42,9 @@ public partial class MainViewModel
                 OnPropertyChanged(nameof(Workspace));
                 await BeginMissionAsync();
                 break;
+            case "done" when ev is not null:
+                await MarkCurrentBlockDoneAsync(ev);
+                break;
             case "push" when ev is not null:
                 var moved = await ReplanAsync(now, new HashSet<string>(), new HashSet<string> { ev.Id }, announceIfNothing: null);
                 if (moved == 0) ShowPaletteResponse($"I couldn't find anywhere later today for {action.Item.Title}.");

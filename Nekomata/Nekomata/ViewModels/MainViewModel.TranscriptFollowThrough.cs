@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.Text.RegularExpressions;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,11 +53,24 @@ public partial class MainViewModel
             }
 
             var day = _autopilotToday.Count > 0 ? _autopilotToday : await LoadAutopilotDayAsync(now);
-            var ledger = LoadLedger(MeetingFollowLedger);
+            var ledger = HandledState.MeetingFollowThrough.Load();
+            if (StandDown(ledger.Availability))
+            {
+                // A1.2: unreadable ledger, reported once; no follow-through until it's recovered, so no meeting's tasks are created twice.
+                if (onDemand) ShowPaletteResponse("Meeting follow-through is paused: its record can't be read safely. See Needs you.");
+                return;
+            }
+            if (ledger.Availability == LedgerAvailability.Lost)
+            {
+                // Lost ledger: today's finished meetings count as followed through, so none is done twice; reported in Needs you.
+                HandledState.MeetingFollowThrough.Baseline(day.Where(e => e.End <= now).Select(e => e.Id));
+                if (onDemand) ShowPaletteResponse("Meeting follow-through's record went missing, so I've counted today's finished meetings as done rather than risk repeating one. See Needs you.");
+                return;
+            }
             var ended = day
                 .Where(e => !e.IsAllDay && !e.IsNekomataManaged && e.Attendees.Count > 0 && e.OnlineMeetingUrl.Length > 0 && e.End <= now)
                 .Where(e => onDemand || (now - e.End >= TimeSpan.FromMinutes(10) && now - e.End <= TimeSpan.FromHours(3)))
-                .Where(e => !ledger.Items.ContainsKey(e.Id))
+                .Where(e => !ledger.Contains(e.Id))
                 .OrderByDescending(e => e.End)
                 .ToList();
             if (onDemand) ended = ended.Take(1).ToList();
@@ -77,14 +91,15 @@ public partial class MainViewModel
                 if (string.IsNullOrWhiteSpace(transcript))
                 {
                     // Transcripts can take a while to appear; give up three hours after the meeting.
-                    if (now - meeting.End > TimeSpan.FromHours(3) || onDemand) ledger.Items[meeting.Id] = now;
+                    if (now - meeting.End > TimeSpan.FromHours(3) || onDemand) HandledState.MeetingFollowThrough.Claim([meeting.Id]);
                     if (onDemand) ShowPaletteResponse($"There's no transcript for {title}. Transcription has to be turned on in the meeting, and Teams only shares transcripts of meetings you organised.");
                     continue;
                 }
-                ledger.Items[meeting.Id] = now;
+                // A1.2: claimed on disk BEFORE tasks are created (before, it was saved only after the whole run, so a crash
+                // or restart mid-run created the same tasks again). Not claimed (another process, or not saved): not done.
+                if (!HandledState.MeetingFollowThrough.Claim([meeting.Id]).IsClaimed(meeting.Id)) continue;
                 await FollowThroughAsync(meeting, title, transcript);
             }
-            SaveLedger(MeetingFollowLedger, ledger, TimeSpan.FromDays(30));
         }
         catch (Exception ex)
         {

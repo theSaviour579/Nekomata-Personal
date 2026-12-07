@@ -257,8 +257,11 @@ public partial class MainViewModel
         var ranked = FreeWindowMissionPolicy.Select(Workspace.RankedMissionCandidates, availableMinutes);
         if (ranked is not null) return ranked;
 
+        var now = DateTime.Now;
         var task = Workspace.Tasks
             .Where(item => !item.IsCompleted && !item.Status.Equals("Completed", StringComparison.OrdinalIgnoreCase))
+            // The same actionability gate as planning: a waiting, blocked or not-yet-due task is never the fallback.
+            .Where(item => Nekomata.Core.Workspace.TaskActionability.Assess(item, now).Actionable)
             .Where(item => Math.Max(1,
                 (item.PredictedActiveMinutes > 0 ? item.PredictedActiveMinutes : item.EstimatedMinutes) - item.ActualMinutes) <= availableMinutes)
             .OrderBy(item => item.DueAt ?? DateTime.MaxValue)

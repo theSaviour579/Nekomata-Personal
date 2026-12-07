@@ -52,9 +52,17 @@ public sealed partial class GuardianSettingsViewModel : ObservableObject
     // Thresholds.
     [ObservableProperty] private int projectQuietDays = 9;
     [ObservableProperty] private int meetingBudgetHours = 12;
+    /// <summary>Share of non-meeting time the weekly plan keeps free for reactive IT work.</summary>
+    [ObservableProperty] private int reactiveCapacityPercent = 25;
+    /// <summary>Minutes into a focus block before the "not started" reminder; 0 = learn it.</summary>
+    [ObservableProperty] private int focusReminderMinutes;
 
     // Weather.
     [ObservableProperty] private string weatherLocation = "";
+    /// <summary>Guardian's personality: Professional, Balanced (default) or Playful.</summary>
+    [ObservableProperty] private string personality = "Balanced";
+    public IReadOnlyList<string> PersonalityLevels { get; } = Enum.GetNames<Nekomata.Core.Guardian.PersonalityLevel>();
+    [ObservableProperty] private string startupLinks = "";
 
     public ObservableCollection<GuardianFeatureToggle> Features { get; } = [];
     public ObservableCollection<GuardianAccountRow> Accounts { get; } = [];

@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -47,7 +48,6 @@ public sealed class ApprovalFound
 public partial class MainViewModel
 {
     private static string ApprovalsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "approvals.json");
-    private static string ApprovalsSeenPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "approvals-seen.json");
     private List<ApprovalRequest>? _approvals;
     private List<ApprovalRequest> Approvals => _approvals ??= LoadJson<List<ApprovalRequest>>(ApprovalsPath) ?? [];
     private DateTimeOffset _approvalsScannedAt;
@@ -66,7 +66,10 @@ public partial class MainViewModel
 
     private async Task ScanApprovalsAsync(DateTimeOffset now)
     {
-        var seen = LoadJson<HashSet<string>>(ApprovalsSeenPath) ?? [];
+        // A1.2: an unreadable list pauses approval spotting (reported once) instead of re-raising everything as new.
+        var seenList = HandledState.ApprovalsSeen.Load();
+        if (StandDown(seenList.Availability)) return;
+        var seen = seenList.ToHashSet();
         var mail = (await SafeAsync(() => _services.GetRequiredService<IEmailService>().GetRecentInboxAsync(60), (IReadOnlyList<EmailMessage>)Array.Empty<EmailMessage>()))
             .Where(m => m.ReceivedAt >= now.AddDays(-5) && !seen.Contains("mail:" + m.Id) && !InboxTriageText.IsLikelyNoise(m.SenderAddress, m.SenderName, m.Subject))
             .ToList();
@@ -74,6 +77,12 @@ public partial class MainViewModel
         var candidates = mail.Select(m => new { Id = "mail:" + m.Id, From = m.SenderName, m.Subject, Text = Trim(m.BodyPreview, 500) })
             .Concat(teams.Select(u => new { Id = $"teams:{u.ChatId}:{u.At:O}", From = u.Sender, Subject = $"Teams · {u.ChatName}", Text = u.Summary }))
             .ToList();
+        if (seenList.Availability == LedgerAvailability.Lost)
+        {
+            // Lost list (reported in Needs you): what's visible now counts as seen, so no approval item is raised twice.
+            HandledState.ApprovalsSeen.Add(candidates.Select(c => c.Id));
+            return;
+        }
         if (candidates.Count == 0) return;
 
         var added = 0;
@@ -112,7 +121,8 @@ public partial class MainViewModel
                     ApprovalContext(request), "review_approval", request.Id, string.IsNullOrWhiteSpace(request.Link) ? null : request.Link);
             }
         }
-        SaveJson(ApprovalsSeenPath, seen.TakeLast(4000).ToHashSet());
+        // Merged into the latest file (atomic), not a whole-list overwrite, so a concurrent scan's keys aren't lost.
+        HandledState.ApprovalsSeen.Add(seen.Where(k => !seenList.Contains(k)));
         if (added > 0) SaveApprovals();
     }
 

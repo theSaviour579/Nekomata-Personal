@@ -17,6 +17,19 @@ public sealed class GuardianPreferences
     public string WeatherLocation { get; set; } = "";
     /// <summary>Hours of meetings a week before Guardian suggests trimming (0 = off).</summary>
     public int MeetingBudgetHours { get; set; } = 12;
+    /// <summary>Weekly plan: share of non-meeting time kept free for reactive work (messages, calls, walk-ups).</summary>
+    public int ReactiveCapacityPercent { get; set; } = 25;
+    /// <summary>Minutes into a focus block before the "not started" reminder (0 = learn it; starts at 10).</summary>
+    public int FocusReminderMinutes { get; set; }
+    /// <summary>Pages opened in the browser on the first start of each working day.</summary>
+    public List<string> StartupLinks { get; set; } = [];
+    public DateTime? StartupLinksOpenedOn { get; set; }
+    /// <summary>Guardian's local voice or blend ("bm_lewis", "bm_george:0.7,bm_lewis:0.3"); empty = appsettings Guardian:Voice.</summary>
+    public string Voice { get; set; } = "";
+    /// <summary>Personality: Professional, Balanced (default) or Playful.</summary>
+    public string Personality { get; set; } = "Balanced";
+    /// <summary>People the escalation radar leaves alone.</summary>
+    public List<string> EscalationIgnore { get; set; } = [];
 }
 
 // The Guardian settings page ("settings"): one place for hours, background features, Teams managers and muted chats,
@@ -31,7 +44,19 @@ public partial class MainViewModel
     private static readonly (string Key, string Name, string Description)[] GuardianFeatures =
     [
         ("music", "Music assist", "Pauses Spotify during calls and turns it down while Guardian speaks"),
+        ("leave-handover", "Leave handover", "Spots leave in your calendar: three working days before, offers to draft your handover; on your first day back, a catch-up that follows it up"),
+        ("decision-cards", "Decision cards", "A card in the corner whenever Guardian needs your go-ahead: what, why, what if you ignore it, with Yes / Not now"),
+        ("site-notes", "Site visit notes", "When a location block ends, a typed prompt back at your desk: anything agreed? Goes to Capture outcomes for approval"),
+        ("desktop-control", "Desktop control", "Open apps, bring windows forward, side by side, PC volume, recent documents (\"open Visual Studio\", \"put Teams on the right\")"),
+        ("startup-links", "Open pages at start of day", "On the first start of each working day, opens the pages listed under Start-of-day pages"),
+        ("week-ahead", "Week-ahead risk scan", "Friday afternoon: what next week could catch you out on, worst first, in Needs you"),
+        ("meeting-nudge", "Meeting nudges", "A silent card 2 minutes before each meeting with people, with Join, and once more if you're late to an online one"),
+        ("spoken-meeting-brief", "Spoken meeting brief", "Reads a short brief aloud about 5 minutes before a meeting (off by default: open office)"),
         ("meeting-notes", "Notes after meetings", "A typed prompt a few minutes after each meeting with people: anything to note from it?"),
+        ("workflow-discovery", "Workflow discovery", "Notices the same few commands in the same order on 3+ days and offers to save them as a protocol (only replayable commands are noted)"),
+        ("escalation-radar", "Escalation radar", "Flags anyone talking about escalating, with a reply draft ready; \"who's getting frustrated?\" shows chasing and tone as well"),
+        ("frustration-alerts", "Frustration alerts", "Also flags, unasked, anyone chasing repeatedly or sounding frustrated (off by default: routine tone is rarely worth an interruption)"),
+        ("jarvis-voice", "JARVIS finish", "Guardian's voice a touch slower and lower, with presence and a short room (all on this PC). \"Compare voices\" to hear the options"),
         ("formal-voice", "Formal manner", "Speaks like a formal British assistant and calls you Sir (\"stop calling me Sir\" turns it off)"),
         ("teams", "Teams watch", "Reads your chats every 90 seconds, flags managers, @mentions and urgent messages"),
         ("meeting-catchup", "Catch-up after meetings", "What came in while you were in a meeting of 25 minutes or more"),
@@ -51,13 +76,18 @@ public partial class MainViewModel
         ("week-review", "Friday week in review", "Friday afternoon: a short review of the week drafted in Outlook (never sent)"),
     ];
 
-    private bool FeatureOn(string key) => !Prefs.Features.TryGetValue(key, out var on) || on;
+    private bool FeatureOn(string key) => Prefs.Features.TryGetValue(key, out var on) ? on : !FeaturesOffByDefault.Contains(key);
+
+    /// <summary>Switches that start off until the user turns them on.</summary>
+    private static readonly HashSet<string> FeaturesOffByDefault = new(StringComparer.OrdinalIgnoreCase) { "spoken-meeting-brief", "frustration-alerts" };
 
     /// <summary>At start-up: working hours from the settings page override the defaults.</summary>
     private void ApplyGuardianPreferences()
     {
         Nekomata.Core.Guardian.FormalManner.Enabled = FeatureOn("formal-voice");
         Nekomata.Core.Guardian.FormalManner.UserFirstName = UserFirstName;
+        Nekomata.Core.Guardian.GuardianPersonality.Level = Nekomata.Core.Guardian.GuardianPersonality.Parse(Prefs.Personality);
+        ApplyVoiceStyle();
         var hours = _services.GetRequiredService<WorkingDaySettings>();
         if (Prefs.WorkStart is { } start) hours.StartTime = start;
         if (Prefs.WorkEnd is { } end && end > hours.StartTime) hours.EndTime = end;
@@ -83,7 +113,11 @@ public partial class MainViewModel
             MutedChatCount = TeamsConfig.MutedChats.Count,
             ProjectQuietDays = Prefs.ProjectQuietDays,
             MeetingBudgetHours = Prefs.MeetingBudgetHours,
+            ReactiveCapacityPercent = Prefs.ReactiveCapacityPercent,
+            FocusReminderMinutes = Prefs.FocusReminderMinutes,
             WeatherLocation = Prefs.WeatherLocation,
+            Personality = Nekomata.Core.Guardian.GuardianPersonality.Parse(Prefs.Personality).ToString(),
+            StartupLinks = string.Join("\n", Prefs.StartupLinks),
         };
         foreach (var (key, name, description) in GuardianFeatures)
             vm.Features.Add(new GuardianFeatureToggle { Key = key, Name = name, Description = description, Enabled = FeatureOn(key) });
@@ -102,10 +136,18 @@ public partial class MainViewModel
         Prefs.WorkEnd = end;
         Prefs.ProjectQuietDays = Math.Clamp(vm.ProjectQuietDays, 1, 90);
         Prefs.MeetingBudgetHours = Math.Clamp(vm.MeetingBudgetHours, 0, 50);
+        Prefs.ReactiveCapacityPercent = Math.Clamp(vm.ReactiveCapacityPercent, 0, 90);
+        Prefs.FocusReminderMinutes = vm.FocusReminderMinutes <= 0 ? 0 : Math.Clamp(vm.FocusReminderMinutes, 5, 30);
         var weatherChanged = !string.Equals(Prefs.WeatherLocation, vm.WeatherLocation.Trim(), StringComparison.OrdinalIgnoreCase);
         Prefs.WeatherLocation = vm.WeatherLocation.Trim();
+        Prefs.Personality = Nekomata.Core.Guardian.GuardianPersonality.Parse(vm.Personality).ToString();
+        Nekomata.Core.Guardian.GuardianPersonality.Level = Nekomata.Core.Guardian.GuardianPersonality.Parse(Prefs.Personality);
+        Prefs.StartupLinks = vm.StartupLinks.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => Uri.TryCreate(l.Contains("://") ? l : "https://" + l, UriKind.Absolute, out _))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var toggle in vm.Features) Prefs.Features[toggle.Key] = toggle.Enabled;
         SaveJson(GuardianPreferencesPath, Prefs);
+        ApplyVoiceStyle(); // the JARVIS finish switch takes effect straight away
 
         OffHoursSettings.Enabled = vm.OffHoursEnabled;
         SaveOffHoursSettings();

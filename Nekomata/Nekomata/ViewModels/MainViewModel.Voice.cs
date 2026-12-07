@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,7 @@ public partial class MainViewModel
     {
         if (GuardianVoiceEnabled && HoldIfQuiet(message)) return;
         message = Nekomata.Core.Guardian.GeneratedTextDeduplicator.RemoveRepeatedBlocks(message);
+        if (GuardianVoiceEnabled && !await VoiceReadyForSpeechAsync()) return; // never a stand-in voice at start-up
         message = BreakThroughPreface(message ?? "");
         Nekomata.Core.Guardian.FormalManner.Enabled = FeatureOn("formal-voice");
         Nekomata.Core.Guardian.FormalManner.UserFirstName = UserFirstName;

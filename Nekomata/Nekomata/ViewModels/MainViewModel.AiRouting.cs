@@ -32,6 +32,19 @@ public partial class MainViewModel
     private static readonly Regex Chitchat = new(@"^(?:hi|hello|hey|morning|good (?:morning|afternoon|evening)|thanks?(?: you)?|cheers|ok(?:ay)?|cool|great|nice|yes|no|yep|nope)\b[\s!.]*$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    // "This" reads the window the user was last in and can save a fact or a task from it; "remember" saves a fact. The router
+    // may only pick them when he said so himself. Without this, "task 1 by end of day, task 2 Wednesday" was rewritten
+    // to "make this a task / remember this", his words were dropped, and whatever was on screen was saved as a fact.
+    private static readonly Regex SaidThis = new(@"\b(?:this|these|on (?:my|the) screen)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex SaidRemember = new(@"\b(?:remember|don't forget|keep in mind|make a note)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// True when Guardian's last message in the conversation asked the user something: his reply belongs to that conversation
+    /// (the chat has the context), not to a command the router might read into it.
+    /// </summary>
+    private bool AnsweringGuardian() =>
+        ChatHistory.LastOrDefault() is { IsUser: false } last && last.Content.Contains('?');
+
     /// <summary>A recognised command for what the user said, or null to treat it as conversation.</summary>
     private async Task<GuardianCommandMatch?> RouteWithAiAsync(string text)
     {
@@ -58,6 +71,10 @@ public partial class MainViewModel
             if (phrase.Length == 0 || phrase.Equals(text, StringComparison.OrdinalIgnoreCase)) return null;
             var match = GuardianCommandParser.Parse(phrase);
             if (match.Intent == GuardianCommandIntent.Unknown) return null;
+            if (match.Intent == GuardianCommandIntent.ScreenThis && !SaidThis.IsMatch(text)) return null;
+            if (match.Intent == GuardianCommandIntent.RememberFact && !SaidRemember.IsMatch(text)) return null;
+            // The screen look gets the user's own words, not the router's rewrite of them.
+            if (match.Intent == GuardianCommandIntent.ScreenThis) match = match with { Argument = text };
             Think($"Understood as: {phrase}");
             NoteAiRoute(text, phrase);
             return match;

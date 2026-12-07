@@ -42,7 +42,7 @@ public partial class MainViewModel
         _foregroundTimer.Tick += (_, _) =>
         {
             var hwnd = ScreenContextService.Foreground();
-            if (!ScreenContextService.IsOwnWindow(hwnd)) _lastExternalWindow = hwnd;
+            if (!ScreenContextService.IsOwnWindow(hwnd)) { _lastExternalWindow = hwnd; NoteExternalWindow(hwnd); }
             if (_screenSnapshot is { } snap && DateTimeOffset.Now - snap.At > ScreenSnapshotLife) _screenSnapshot = null;
         };
         _foregroundTimer.Start();
@@ -112,6 +112,10 @@ public partial class MainViewModel
         }
 
         var spoken = answer.Answer.Length > 0 ? answer.Answer : answer.Detail;
+        // The context thread: "have we had this before?" next means this. Only the short answer is kept, never the window text.
+        PushSubject(Nekomata.Core.Guardian.Context.Subject.Create(Nekomata.Core.Guardian.Context.SubjectKind.Screen,
+            $"screen:{snap.Title}", snap.Title.Length > 0 ? snap.Title : snap.App, answer.Answer.Length > 0 ? answer.Answer : answer.Detail,
+            DateTimeOffset.Now, "this", windowTitle: snap.Title));
         switch (answer.Action.Trim().ToLowerInvariant())
         {
             case "reply" when answer.ReplyText.Length > 0:

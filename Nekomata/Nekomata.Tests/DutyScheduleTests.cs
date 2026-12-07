@@ -11,15 +11,22 @@ public sealed class DutyScheduleTests
     public void Monthly_after_last_done_and_clamped()
     {
         Assert.Equal(new DateTime(2026, 11, 25), DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 25, LastDone = new DateTime(2026, 10, 24) }, Today));
-        Assert.Equal(new DateTime(2026, 10, 25), DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 25 }, Today));
+        Assert.Equal(new DateTime(2026, 10, 25), DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 25 }, Today));   // still to come this month
         Assert.Equal(new DateTime(2026, 11, 30), DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 31, LastDone = new DateTime(2026, 10, 31) }, Today));
     }
 
     [Fact]
-    public void Never_done_is_due_from_this_period_so_overdue_shows()
+    public void A_new_duty_starts_at_its_next_date_not_overdue()
     {
-        var due = DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 5 }, Today);
-        Assert.Equal(new DateTime(2026, 10, 5), due);   // overdue
+        // Added on 17 Oct: this month's 5th has gone, so the first one is 5 Nov (the user adds duties ready for next month).
+        Assert.Equal(new DateTime(2026, 11, 5), DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 5 }, Today));
+        Assert.Equal(new DateTime(2026, 10, 17), DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 17 }, Today));   // due today
+        Assert.Equal(new DateTime(2027, 1, 1), DutySchedule.NextDue(new Duty { Frequency = "quarterly", Day = 1, Month = 1 }, Today));
+        Assert.Equal(new DateTime(2026, 11, 20), DutySchedule.NextDue(new Duty { Frequency = "quarterly", Day = 20, Month = 2 }, Today));
+        Assert.Equal(new DateTime(2027, 3, 15), DutySchedule.NextDue(new Duty { Frequency = "yearly", Month = 3, Day = 15 }, Today));
+        Assert.Equal(new DateTime(2026, 10, 19), DutySchedule.NextDue(new Duty { Frequency = "weekly", Day = 1 }, Today));    // Saturday 17th → Monday
+        // A genuinely missed one still shows: Last done set to before the missed date.
+        Assert.True(DutySchedule.NextDue(new Duty { Frequency = "monthly", Day = 5, LastDone = new DateTime(2026, 9, 5) }, Today) < Today);
     }
 
     [Fact]

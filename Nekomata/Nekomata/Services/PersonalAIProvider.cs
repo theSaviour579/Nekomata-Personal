@@ -100,7 +100,25 @@ public sealed class PersonalAIProvider(
         return provider is null ? default : await provider.AskJsonAsync<T>(prompt);
     }
 
-    public async Task<T?> AskStructuredAsync<T>(string systemPrompt, string userPrompt) where T : class
+    /// <summary>
+    /// Every structured answer is cleaned here, once, whichever provider produced it: the conversational message (and the
+    /// descriptions of any proposed tasks) lose a repeated paragraph, line or sentence before anything shows or speaks it.
+    /// Earlier only the plain-text path was cleaned, so Guardian's conversation replies (which are structured) were not.
+    /// </summary>
+    public async Task<T?> AskStructuredAsync<T>(string systemPrompt, string userPrompt) where T : class =>
+        CleanStructured(await AskStructuredUncleanedAsync<T>(systemPrompt, userPrompt));
+
+    internal static T? CleanStructured<T>(T? result) where T : class
+    {
+        if (result is GuardianActionResponse response)
+        {
+            response.Message = CleanGeneratedText(response.Message ?? "");
+            foreach (var task in response.Tasks) task.Description = CleanGeneratedText(task.Description ?? "");
+        }
+        return result;
+    }
+
+    private async Task<T?> AskStructuredUncleanedAsync<T>(string systemPrompt, string userPrompt) where T : class
     {
         if (Selection == CopilotChatService.ProviderName)
         {

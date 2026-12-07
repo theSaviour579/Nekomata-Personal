@@ -25,7 +25,7 @@ public partial class MainViewModel
         {
             new(1, "Microsoft account connected", microsoftAccount, "Settings → CONNECT MICROSOFT"),
             new(2, "Office network learned", Places.Office.Count > 0, "On the office network, say \"I'm in the office\""),
-            new(3, "Capture from your phone", CaptureSeen.Count > 0, "Send yourself \"G: test\" in Teams, To Do (Guardian list) or email"),
+            new(3, "Capture from your phone", HandledState.CaptureSeen.Load().Keys.Count > 0, "Send yourself \"G: test\" in Teams, To Do (Guardian list) or email"),
             new(4, "Weather on Home", HasWeather, "Settings → Weather: your town or postcode"),
             new(5, "Objectives added", Objectives.Any(o => o.Active && o.Title != "New objective"), "Say \"add objective: …\" or use Planner → Objectives"),
             new(6, "Duties match what you do", manualDone.Contains(6), "Planner → Duties: edit the list, then say \"setup done: 6\"", Manual: true),

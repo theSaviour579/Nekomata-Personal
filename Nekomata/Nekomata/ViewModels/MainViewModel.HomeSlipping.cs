@@ -11,6 +11,7 @@ using Nekomata.Core.Guardian.Anticipation;
 using Nekomata.Core.Guardian.Neglect;
 using Nekomata.Core.Guardian.OpenLoops;
 using Nekomata.Core.Integrations;
+using Nekomata.Integrations.MicrosoftGraph.Context;
 using Nekomata.Integrations.MicrosoftGraph.Mail;
 using Nekomata.Integrations.MicrosoftGraph.Models;
 
@@ -135,6 +136,8 @@ public partial class MainViewModel
 
     private sealed record MeetingContext(IReadOnlyList<string> People, IReadOnlyList<string> Promises, string LastEmail)
     {
+        /// <summary>The latest Teams message in a chat with the attendees (last two days), e.g. the message that set the meeting up.</summary>
+        public string LastTeams { get; init; } = "";
         public string OneToOneWith { get; init; } = "";
         public IReadOnlyList<string> OneToOne { get; init; } = [];
     }
@@ -143,6 +146,9 @@ public partial class MainViewModel
     {
         var context = await GatherMeetingContextAsync(meeting);
         var lines = new List<string>();
+        // What actually led to the meeting comes first: the latest Teams message and email with the attendees.
+        if (context.LastTeams.Length > 0) lines.Add(context.LastTeams);
+        if (context.LastEmail.Length > 0) lines.Add(context.LastEmail);
         lines.AddRange(context.OneToOne);
         lines.AddRange(context.Promises.Select(p => p.StartsWith("They owe", StringComparison.Ordinal) ? p : $"You promised {p}"));
         if (context.LastEmail.Length > 0) lines.Add(context.LastEmail);
@@ -159,14 +165,18 @@ public partial class MainViewModel
         var email = _services.GetRequiredService<IEmailService>();
         var me = await SafeAsync(() => email.GetMailboxAddressAsync(), "");
         var myDomain = me.Contains('@') ? me.Split('@')[1].ToLowerInvariant() : "";
-        var attendees = meeting.Attendees.Where(a => !IsSelf(a, me)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var people = attendees.Select(PersonFirstName).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
+        // Attendees arrive as "Name <address>": parse them, or the domain reads "trycare.co.uk>" and every internal
+        // ticket (customer Trycare) matches, while names and addresses never match an email or a chat.
+        var attendees = meeting.Attendees.Select(MeetingAttendee.Parse)
+            .Where(a => !a.IsSameAs(me) && !IsSelf(a.Address.Length > 0 ? a.Address : a.Name, me) && !IsSelf(a.Name, me))
+            .DistinctBy(a => (a.Address.Length > 0 ? a.Address : a.Name).ToLowerInvariant()).ToList();
+        var people = attendees.Select(a => PersonFirstName(a.Display)).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
 
-        var nameSets = attendees.Where(a => !a.Contains('@')).Select(a => SignificantWords(a)).Where(w => w.Count >= 2).ToList();
-        var localSets = attendees.Where(a => a.Contains('@')).Select(a => a.Split('@')[0].Split('.', '_', '-').Where(s => s.Length > 1).Select(s => s.ToLowerInvariant()).ToHashSet())
+        var nameSets = attendees.Where(a => a.Name.Length > 0).Select(a => SignificantWords(a.Name)).Where(w => w.Count >= 2).ToList();
+        var localSets = attendees.Where(a => a.Address.Length > 0).Select(a => a.LocalPart.Split('.', '_', '-').Where(s => s.Length > 1).ToHashSet())
             .Where(w => w.Count >= 2).ToList();
         var firstNames = people.Select(p => p.ToLowerInvariant()).ToHashSet();
-        var addresses = attendees.Where(a => a.Contains('@')).Select(a => a.ToLowerInvariant()).ToHashSet();
+        var addresses = attendees.Where(a => a.Address.Length > 0).Select(a => a.Address.ToLowerInvariant()).ToHashSet();
         var promises = ActiveCommitments
             .Where(IsRealPromise)
             .Where(c => !IsTaughtNotAPromise(c.Summary))
@@ -193,9 +203,30 @@ public partial class MainViewModel
                 lastEmail = $"Last email: {latest.Text} {latest.ReceivedAt.LocalDateTime:ddd HH:mm}, \"{Trim(subject, 50)}\"";
             }
         }
-        var context = new MeetingContext(people, promises, lastEmail);
-        if (attendees.Count == 1) context = await AddOneToOneAsync(context, meeting, attendees[0], me);
+        var context = new MeetingContext(people, promises, lastEmail) { LastTeams = LastTeamsWith(nameSets, localSets) };
+        if (attendees.Count == 1)
+            context = await AddOneToOneAsync(context, meeting, SignificantWords(attendees[0].Name).Count >= 2 ? attendees[0].Name : attendees[0].Address, me);
         return context;
+    }
+
+    /// <summary>The latest message (either way) in a Teams chat with any of the attendees in the last two days.</summary>
+    private string LastTeamsWith(IReadOnlyList<HashSet<string>> nameSets, IReadOnlyList<HashSet<string>> localSets)
+    {
+        var sets = nameSets.Concat(localSets).ToList();
+        if (sets.Count == 0) return "";
+        bool FromAttendee(GraphChatMessage m)
+        {
+            if (m.IsFromCurrentUser) return false;
+            var sender = SignificantWords(m.Sender);
+            return sets.Any(set => set.All(sender.Contains));
+        }
+        var since = DateTimeOffset.Now.AddDays(-2);
+        var chats = _teamsMessages.Where(m => m.CreatedAt >= since && FromAttendee(m)).Select(m => m.ChatId).ToHashSet();
+        var latest = _teamsMessages.Where(m => m.CreatedAt >= since && chats.Contains(m.ChatId)).OrderByDescending(m => m.CreatedAt).FirstOrDefault();
+        if (latest is null) return "";
+        var text = System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(
+            System.Text.RegularExpressions.Regex.Replace(latest.Body ?? "", "<[^>]+>", " ")), @"\s+", " ").Trim();
+        return $"Teams: {(latest.IsFromCurrentUser ? "you" : PersonFirstName(latest.Sender))} {latest.CreatedAt.LocalDateTime:ddd HH:mm}, \"{Trim(text, 70)}\"";
     }
 
     // ---------- 1:1s with the team ----------
@@ -250,12 +281,18 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
-    private void OpenHomeMeetingBrief()
+    private async Task OpenHomeMeetingBriefAsync()
     {
         if (HomeMeeting is not { } card) return;
         var item = AttentionItems.FirstOrDefault(a => a.Key == card.Key);
+        // Asked for before the automatic brief (five minutes before): build it now rather than saying "try again".
+        if (item is null && CalendarEvents.FirstOrDefault(e => e.Id == card.MeetingId) is { } meeting)
+        {
+            ShowPaletteResponse("Putting the brief together…");
+            item = await PrepareMeetingBriefAsync(meeting, card.Key);
+        }
         if (item is not null) ShowMeetingPreparation(item);
-        else ShowPaletteResponse("The full brief is still being put together. Try again in a moment.");
+        else ShowPaletteResponse("I couldn't put the brief together for that meeting.");
     }
 
     [RelayCommand]

@@ -7,12 +7,12 @@ public static class GuardianAttentionPolicy
     private static readonly string[] JudgementActions =
     [
         "adaptive_replan", "review_project_hold", "review_assignment",
-        "approve_action", "resolve_conflict", "spotify_arrival_swap"
+        "approve_action", "resolve_conflict", "spotify_arrival_swap", "self_check", "week_ahead", "leave_handover", "escalation"
     ];
     private static readonly string[] JudgementTerms =
     [
         "ambiguous", "conflict", "breach", "failed", "failure", "rejected", "suspicious",
-        "approval", "judgement", "overdue", "missed", "abnormal", "outside normal", "at risk"
+        "approval", "judgement", "overdue", "missed", "abnormal", "outside normal", "at risk", "isn't working"
     ];
 
     public static GuardianAttentionAssessment Assess(string source, string severity, string title,

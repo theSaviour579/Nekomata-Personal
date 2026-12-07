@@ -1,0 +1,149 @@
+﻿<Window x:Class="Nekomata.UI.Windows.GuardianHudWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:home="clr-namespace:Nekomata.UI.Controls.Home"
+        Title="Guardian heads-up" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True"
+        ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" SizeToContent="Height" Width="444">
+    <!-- Heads-up (Ctrl+Alt+H), as in the design: a small always-on-top panel with Guardian's dial, what's now with
+         Start / Later, three counters, what's next and a box to ask. Drag anywhere to move; double-click to bring Nekomata
+         forward; right-click or ✕ to hide. -->
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis"/>
+        <home:UpperCaseConverter x:Key="Upper"/>
+        <FontFamily x:Key="Mono">Cascadia Mono, Consolas</FontFamily>
+        <FontFamily x:Key="Display">Bahnschrift, Segoe UI</FontFamily>
+        <Style x:Key="Lbl" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Mono}"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="#8F8CAD"/>
+        </Style>
+        <Style x:Key="Counter" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="2" Padding="4,10" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Window.ContextMenu>
+        <ContextMenu>
+            <MenuItem Header="Hide heads-up (Ctrl+Alt+H)" Click="Hide_Click"/>
+        </ContextMenu>
+    </Window.ContextMenu>
+
+    <Grid Margin="12">
+        <Border Background="#F5100E22" BorderBrush="#2A2752" BorderThickness="1" Padding="20,18" Cursor="SizeAll">
+            <Border.Effect><DropShadowEffect Color="#7C5CFF" BlurRadius="40" ShadowDepth="0" Opacity="0.25"/></Border.Effect>
+            <StackPanel>
+                <!-- header -->
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Click="Hide_Click" Width="34" Height="34" MinHeight="0" Padding="0" Margin="10,0,0,0" ToolTip="Hide heads-up (Ctrl+Alt+H)">
+                        <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"/>
+                    </Button>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding CurrentDateTime, StringFormat={}{0:HH:mm}}" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="Medium" Foreground="#F2F0FF" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="N E K O M A T A" FontFamily="{StaticResource Display}" FontSize="14" FontWeight="SemiBold" Foreground="#F2F0FF"/>
+                        <TextBlock Text="HEADS-UP · CTRL+ALT+H" Style="{StaticResource Lbl}" Foreground="#38D3E6"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- the dial -->
+                <Grid Width="220" Height="220" Margin="0,14,0,14" IsHitTestVisible="False">
+                    <Viewbox>
+                        <home:GuardianCore Items="{Binding HomeCoreItems}" DayStart="{Binding HomeCoreDayStart}" DayEnd="{Binding HomeCoreDayEnd}"
+                                           Now="{Binding HomeNow}" ShowNow="{Binding HomeCoreShowNow}" Progress="{Binding HomeCoreProgress}"
+                                           Accent="{Binding HomeCoreAccent}" State="{Binding GuardianPresenceState}" Calm="{Binding HomeCalm}"/>
+                    </Viewbox>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="120">
+                        <TextBlock Text="{Binding HomeCoreLabel, Converter={StaticResource Upper}}" Style="{StaticResource Lbl}" FontSize="8" Foreground="#C9B27D" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding HomeCoreBig}" FontFamily="{StaticResource Display}" FontSize="34" FontWeight="Medium" Foreground="#FFF4DC" HorizontalAlignment="Center">
+                            <TextBlock.Effect><DropShadowEffect Color="#F2B84B" BlurRadius="18" ShadowDepth="0" Opacity="0.5"/></TextBlock.Effect>
+                        </TextBlock>
+                        <TextBlock Text="{Binding HomePlanLabel, Converter={StaticResource Upper}}" Style="{StaticResource Lbl}" FontSize="9" Foreground="#B9A6FF" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- now -->
+                <Border BorderBrush="#2A2752" BorderThickness="1" CornerRadius="2" Background="#0F7C5CFF" Padding="14,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding HomeNowLabel, Converter={StaticResource Upper}}" Style="{StaticResource Lbl}" Foreground="#38D3E6"/>
+                        <TextBlock Text="{Binding HomeNowTitle}" FontSize="14" FontWeight="SemiBold" Foreground="#E8E6F5" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                        <UniformGrid Columns="2">
+                            <Button Content="{Binding HomeNowPrimaryLabel, Converter={StaticResource Upper}}" Command="{Binding HomePrimaryCommand}" Style="{StaticResource NekoPrimaryButton}" Margin="0,0,4,0"/>
+                            <Button Content="LATER" Command="{Binding HomePushCommand}" Margin="4,0,0,0" MinHeight="40"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+
+                <!-- counters -->
+                <UniformGrid Columns="3" Margin="0,12,-8,0">
+                    <Button Style="{StaticResource Counter}" BorderBrush="#59FF5A6E" Click="Open_Click" ToolTip="Promises you owe people">
+                        <StackPanel><TextBlock Text="{Binding YouOweCount}" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="Medium" Foreground="#FF8A97" HorizontalAlignment="Center"/><TextBlock Text="YOU OWE" Style="{StaticResource Lbl}" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Counter}" BorderBrush="#59F2B84B" Click="Open_Click" ToolTip="What needs you">
+                        <StackPanel><TextBlock Text="{Binding HomeNeeds.Count}" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="Medium" Foreground="#F2B84B" HorizontalAlignment="Center"/><TextBlock Text="NEEDS YOU" Style="{StaticResource Lbl}" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Counter}" BorderBrush="#4D34D399" Click="Open_Click" ToolTip="{Binding HomeSystemsNote}">
+                        <StackPanel><TextBlock Text="{Binding HomeSystemsHealthy}" FontFamily="{StaticResource Display}" FontSize="22" FontWeight="Medium" Foreground="#6EE7B7" HorizontalAlignment="Center"/><TextBlock Text="SYSTEMS" Style="{StaticResource Lbl}" FontSize="9" HorizontalAlignment="Center"/></StackPanel>
+                    </Button>
+                </UniformGrid>
+
+                <!-- next -->
+                <DockPanel Margin="0,14,0,6">
+                    <TextBlock Text="NEXT" Style="{StaticResource Lbl}" Margin="0,0,8,0"/>
+                    <Border Height="1" Background="{DynamicResource NekoRuleBrush}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding HomeNext}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Time}" FontFamily="{StaticResource Mono}" FontSize="12" Foreground="#38D3E6"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" Foreground="#E8E6F5" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Margin="0,4,0,0" FontFamily="{StaticResource Mono}" FontSize="11" Foreground="#A9A6C8" TextWrapping="Wrap" MaxHeight="32" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding GuardianThoughtHistory}">
+                    <Run Text="◆ " Foreground="#38D3E6"/><Run Text="{Binding GuardianThought, Mode=OneWay}"/>
+                </TextBlock>
+
+                <!-- ask -->
+                <Border BorderBrush="#2A2752" BorderThickness="1" CornerRadius="2" Padding="12,4,4,4" Margin="0,14,0,0" Cursor="IBeam">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Command="{Binding HomeTalkCommand}" Width="40" Height="40" MinHeight="0" Padding="0" ToolTip="Talk to Guardian (or Ctrl+Alt+Space)">
+                            <TextBlock Text="&#xE720;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
+                        </Button>
+                        <TextBlock Text="›" FontFamily="{StaticResource Mono}" FontSize="13" Foreground="#38D3E6" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Grid>
+                            <TextBlock Text="Ask Guardian…" FontSize="14" Foreground="#5E5B82" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding ChatInput}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBox Text="{Binding ChatInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" Padding="0,8" FontSize="14"
+                                     Foreground="#F2F0FF" CaretBrush="#38D3E6" VerticalContentAlignment="Center">
+                                <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SendGuardianMessageCommand}"/></TextBox.InputBindings>
+                            </TextBox>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+        <!-- corner brackets -->
+        <Path Data="M1,22 L1,1 L22,1" Stroke="#38D3E6" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"/>
+        <Path Data="M0,1 L21,1 L21,22" Stroke="#38D3E6" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"/>
+        <Path Data="M1,0 L1,21 L22,21" Stroke="#38D3E6" StrokeThickness="2" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+        <Path Data="M0,21 L21,21 L21,0" Stroke="#38D3E6" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+    </Grid>
+</Window>

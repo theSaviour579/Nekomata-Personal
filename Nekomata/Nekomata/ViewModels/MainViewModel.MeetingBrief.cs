@@ -21,6 +21,44 @@ public partial class MainViewModel
         var lines = new List<string>();
         var sources = new List<MeetingBriefSource>();
         var evidence = new Dictionary<string,string>();
+        // What led to the meeting: Teams messages and emails with the attendees themselves (last three days). Attendees
+        // arrive as "Name <address>" and are parsed; matching on the raw string matched nothing.
+        var emailService = _services.GetRequiredService<IEmailService>();
+        var me = await SafeAsync(() => emailService.GetMailboxAddressAsync(), "");
+        var attendees = meeting.Attendees.Select(MeetingAttendee.Parse).Where(a => !a.IsSameAs(me) && !IsSelf(a.Name, me)).ToList();
+        var addresses = attendees.Where(a => a.Address.Length > 0).Select(a => a.Address.ToLowerInvariant()).ToHashSet();
+        var nameSets = attendees.Where(a => a.Name.Length > 0).Select(a => SignificantWords(a.Name)).Where(w => w.Count >= 2).ToList();
+        bool IsAttendee(string address, string name) =>
+            addresses.Contains((address ?? "").Trim().ToLowerInvariant()) || nameSets.Any(set => set.All(SignificantWords(name ?? "").Contains));
+        bool InvolvesAttendee(EmailMessage m) =>
+            IsAttendee(m.SenderAddress, m.SenderName) || m.ToRecipientAddresses.Any(a => IsAttendee(a, ""));
+        var since = DateTimeOffset.Now.AddDays(-3);
+        var contact = new List<(DateTimeOffset At, string Line)>();
+        var chats = _teamsMessages.Where(m => !m.IsFromCurrentUser && m.CreatedAt >= since && IsAttendee("", m.Sender)).Select(m => m.ChatId).ToHashSet();
+        foreach (var m in _teamsMessages.Where(m => chats.Contains(m.ChatId) && m.CreatedAt >= since).OrderByDescending(m => m.CreatedAt).Take(8))
+        {
+            var who = m.IsFromCurrentUser ? "You" : PersonFirstName(m.Sender);
+            var body = TeamsPlainText(m.Body);
+            sources.Add(new() { Title = $"Teams · {who} · {m.CreatedAt.LocalDateTime:ddd HH:mm}", Content = $"{(m.IsFromCurrentUser ? "You" : m.Sender)} · {m.CreatedAt.LocalDateTime:ddd dd MMM HH:mm}\n\n{body}" });
+            evidence[$"teams:{m.Id}"] = $"Teams · {who} · {m.CreatedAt.LocalDateTime:g}";
+            contact.Add((m.CreatedAt, $"• Teams · {who} · {m.CreatedAt.LocalDateTime:ddd HH:mm}: \"{Trim(body, 90)}\""));
+        }
+        var inbox = await SafeAsync<IReadOnlyList<EmailMessage>>(() => emailService.GetRecentInboxAsync(100), Array.Empty<EmailMessage>());
+        var sent = await SafeAsync<IReadOnlyList<EmailMessage>>(() => emailService.GetRecentSentMessagesAsync(60), Array.Empty<EmailMessage>());
+        var contactEmailIds = new HashSet<string>();
+        foreach (var m in inbox.Concat(sent).Where(m => m.ReceivedAt >= since && InvolvesAttendee(m)).DistinctBy(m => m.Id).OrderByDescending(m => m.ReceivedAt).Take(5))
+        {
+            contactEmailIds.Add(m.Id);
+            var fromMe = IsSelf(m.SenderAddress, me) || m.SenderAddress.Equals(me, StringComparison.OrdinalIgnoreCase);
+            var who = fromMe ? "You emailed them" : $"{PersonFirstName(m.SenderName)} emailed";
+            sources.Add(new() { Title = $"Email · {m.Subject}", Content = $"{m.Subject}\nFrom: {m.SenderAddress}\nTo: {string.Join(", ", m.ToRecipientAddresses)}\nDate: {m.ReceivedAt.LocalDateTime:g}\n\n{m.BodyPreview}" });
+            evidence[$"email:{m.Id}"] = $"Email: {m.Subject} · {m.ReceivedAt.LocalDateTime:g} · {m.SenderAddress}";
+            contact.Add((m.ReceivedAt, $"• {who} · {m.ReceivedAt.LocalDateTime:ddd HH:mm}: \"{Trim(m.Subject, 80)}\""));
+        }
+        lines.Add("RECENT CONTACT WITH THE ATTENDEES (LAST 3 DAYS)\n" + (contact.Count == 0
+            ? "No Teams messages or emails with the attendees in the last three days."
+            : string.Join("\n", contact.OrderByDescending(c => c.At).Select(c => c.Line))));
+
         var linkedTaskIds = new HashSet<long>();
         try
         {
@@ -45,14 +83,16 @@ public partial class MainViewModel
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            var emails = await _services.GetRequiredService<IEmailService>().SearchInboxAndSentAsync(meeting.Subject, timeout.Token);
+            // Subject matches only count if an attendee is on them: a subject like "MyD - Accounts" otherwise finds unrelated mail.
+            var emails = (await emailService.SearchInboxAndSentAsync(meeting.Subject, timeout.Token))
+                .Where(e => InvolvesAttendee(e) && !contactEmailIds.Contains(e.Id)).ToList();
             foreach (var email in emails.OrderByDescending(x => x.ReceivedAt).Take(5))
             {
                 var text = $"{email.Subject}\nFrom: {email.SenderAddress}\nTo: {string.Join(", ", email.ToRecipientAddresses)}\nDate: {email.ReceivedAt.LocalDateTime:g}\nMessage ID: {email.Id}\n\n{email.BodyPreview}";
                 sources.Add(new() { Title = "Possible email context · " + email.Subject, Content = text });
                 evidence[$"email:{email.Id}"] = $"Possible email: {email.Subject} · {email.ReceivedAt.LocalDateTime:g} · {email.SenderAddress}";
             }
-            lines.Add(emails.Count == 0 ? "EMAIL EVIDENCE\nNo subject-search matches found." : "EMAIL EVIDENCE\nSubject-search candidates are available below. These are possible context, not confirmed meeting links.");
+            lines.Add(emails.Count == 0 ? "EMAIL EVIDENCE\nNo other emails with the attendees match the meeting subject." : "EMAIL EVIDENCE\nSubject-search candidates are available below. These are possible context, not confirmed meeting links.");
         }
         catch (Exception ex) { lines.Add("Email context unavailable: " + ex.Message); }
         var folder = Path.Combine(DataFolder, "meeting-briefs");
@@ -77,4 +117,8 @@ public partial class MainViewModel
         catch (Exception ex) { lines.Add("Brief history unavailable: " + ex.Message); }
         return (lines,sources);
     }
+
+    private static string TeamsPlainText(string? html) =>
+        System.Text.RegularExpressions.Regex.Replace(System.Net.WebUtility.HtmlDecode(
+            System.Text.RegularExpressions.Regex.Replace(html ?? "", "<[^>]+>", " ")), @"\s+", " ").Trim();
 }

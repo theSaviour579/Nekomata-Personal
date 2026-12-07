@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Nekomata.Core.Guardian.Commands;
+using Nekomata.Core.Guardian.Desktop;
 using Nekomata.Core.Missions;
 using Nekomata.Data.Repositories;
 using Nekomata.Models.Workspace;
@@ -132,13 +133,24 @@ public partial class MainViewModel
             CommandPaletteVisible = false;
             return;
         }
+        // Captured now: a web command's flag must hold for this command even if a later one changes it.
+        var remote = false; // Personal has no web companion: every command is typed or spoken at this PC
+        var aiRouted = _preRouted is not null;   // the Ask box only pre-routes what the AI router chose
         var match = _preRouted ?? GuardianCommandParser.Parse(input);
         _preRouted = null;
+        RecordCommandForDiscovery(match, input);
         CommandPaletteVisible = false;
         if (match.Intent == GuardianCommandIntent.Unknown && !_routingChatCommand)
         {
             _aiRoutedText = input;
-            if (await RouteWithAiAsync(input) is { } routed) match = routed;
+            if (await RouteWithAiAsync(input) is { } routed) { match = routed; aiRouted = true; }
+        }
+        // Desk-only commands from the web, and go-aheads or destructive changes the AI router chose, stop here.
+        if (CommandAuthority.Refuse(match.Intent, remote, aiRouted) is { } refusal)
+        {
+            Think(remote ? "Kept a desk-only command at the desk" : "Didn't act on a go-ahead I'd only guessed at");
+            ShowPaletteResponse(refusal);
+            return;
         }
         RecordCapabilityUse(match.Intent);
 
@@ -167,7 +179,10 @@ public partial class MainViewModel
             case GuardianCommandIntent.ExplainDecision: await ExplainGuardianDecisionAsync(match.Argument); return;
             case GuardianCommandIntent.ExplainRecommendation: await ExplainRecommendationAsync(match.Argument, input); return;
             case GuardianCommandIntent.OpenEntity: await OpenResolvedEntityAsync(match.Argument, input); return;
-            case GuardianCommandIntent.ScheduleEntity: await ScheduleResolvedEntityAsync(match.Argument, input); return;
+            case GuardianCommandIntent.ScheduleEntity:
+                if (match.Detail.Length > 0) await ScheduleOnRequestedDayAsync(input);
+                else await ScheduleResolvedEntityAsync(match.Argument, input);
+                return;
             case GuardianCommandIntent.BriefMe: await BriefMeAsync(); return;
             case GuardianCommandIntent.NoteForMeeting: await NoteForMeetingAsync(match.Argument); return;
             case GuardianCommandIntent.QuietMode: ApplyQuietModeCommand(match.Argument, match.Minutes); return;
@@ -181,6 +196,19 @@ public partial class MainViewModel
             case GuardianCommandIntent.PromisesToday: await PromisesTodayAsync(); return;
             case GuardianCommandIntent.StartCurrentBlock: await StartCurrentBlockAsync(); return;
             case GuardianCommandIntent.PushCurrentBlock: await PushCurrentBlockAsync(); return;
+            case GuardianCommandIntent.SuggestedRoutines: await SuggestedRoutinesAsync(); return;
+            case GuardianCommandIntent.Detective: await DetectiveAsync(match.Argument, match.Argument is "change-risk" or "radar-ignore" ? match.Detail : input); return;
+            case GuardianCommandIntent.VoiceStyle: await VoiceStyleAsync(match.Argument, match.Detail); return;
+            case GuardianCommandIntent.ContextFollowUp: await ContextFollowUpAsync(match.Argument, match.Detail, input); return;
+            case GuardianCommandIntent.Desktop: await DesktopAsync(match.Argument, match.Detail, match.Minutes, input); return;
+            case GuardianCommandIntent.OpenStartupPages: await OpenStartupLinksAsync(automatic: false); return;
+            case GuardianCommandIntent.ResetSuggestions: ResetNeverSuggest(); return;
+            case GuardianCommandIntent.BackFromLeave: await BackFromLeaveOnDemandAsync(); return;
+            case GuardianCommandIntent.LeaveHandover: await PrepareHandoverAsync(); return;
+            case GuardianCommandIntent.WeekAhead: await WeekAheadAsync(); return;
+            case GuardianCommandIntent.StopQuietening: await KeepSourceLoudAsync(match.Argument); return;
+            case GuardianCommandIntent.AtLocation: await AtLocationAsync(match.Argument); await RefreshHomeAsync(); return;
+            case GuardianCommandIntent.MarkCurrentBlockDone: await MarkCurrentBlockDoneAsync(); await RefreshHomeAsync(); return;
             case GuardianCommandIntent.AutopilotToggle: await SetAutopilotAsync(match.Argument == "on"); return;
             case GuardianCommandIntent.PlanStatus: await ShowPlanStatusAsync(); return;
             case GuardianCommandIntent.ShowNeglect: await ShowNeglectAsync(); return;
@@ -188,6 +216,7 @@ public partial class MainViewModel
             case GuardianCommandIntent.Handoff: await BuildHandoffAsync(speak: true); return;
             case GuardianCommandIntent.TeamsCatchUp: await TeamsCatchUpAsync(); return;
             case GuardianCommandIntent.WhatDidIMiss: await WhatDidIMissAsync(); return;
+            case GuardianCommandIntent.WhereWereWe: await WhereWereWeAsync(); return;
             case GuardianCommandIntent.ScreenThis: await ScreenThisAsync(match.Argument); return;
             case GuardianCommandIntent.AskHistory: await AskHistoryAsync(match.Argument); return;
             case GuardianCommandIntent.OpenHistorySource: await OpenHistorySourceAsync(match.Minutes); return;
@@ -245,6 +274,8 @@ public partial class MainViewModel
             case GuardianCommandIntent.TeamsManager: await TeamsManagerAsync(match.Argument, match.Detail); return;
             case GuardianCommandIntent.BargeInToggle: await SetBargeInAsync(match.Argument == "on"); return;
             case GuardianCommandIntent.PlanMyDay: await PlanMyDayAsync(); return;
+            case GuardianCommandIntent.PlanWeek: await PlanMyWeekAsync(); return;
+            case GuardianCommandIntent.FocusResponse: await FocusResponseAsync(match.Argument, match.Detail, input); return;
             case GuardianCommandIntent.MeetingFollowUp: await FollowThroughMeetingsAsync(onDemand: true); return;
             case GuardianCommandIntent.EnableMeetingFollowThrough: await EnableMeetingFollowThroughAsync(); return;
             case GuardianCommandIntent.DelegateTask: await DelegateAsync(match.Argument, match.Detail); return;
@@ -573,8 +604,11 @@ public partial class MainViewModel
 
     private async Task OpenResolvedEntityAsync(string query, string original)
     {
+        // "Open Teams": a well-known app name opens the app; otherwise Guardian's own things (tasks, projects, tickets,
+        // people) first, then any installed app, then the conversation.
+        if (AppMatcher.Aliases.ContainsKey(AppMatcher.Normalise(query)) && TryLaunchApp(query)) return;
         var resolution = ResolveEntity(query);
-        if (!resolution.IsResolved) { await FallBackToGuardianAsync(original); return; }
+        if (!resolution.IsResolved) { if (!TryLaunchApp(query)) await FallBackToGuardianAsync(original); return; }
         switch (resolution.Entity!.Type)
         {
             case GuardianEntityType.Task:
@@ -593,8 +627,41 @@ public partial class MainViewModel
         if (!resolution.IsResolved || resolution.Entity!.Type is GuardianEntityType.Person)
         { await FallBackToGuardianAsync(original); return; }
         var name = resolution.Entity.Name;
-        ChatInput = $"Schedule {name} tomorrow using its predicted calendar requirement.";
-        await SendGuardianMessageAsync();
+        if (resolution.Entity.Value is Nekomata.Models.Tasks.NekomataTask task &&
+            Nekomata.Core.Workspace.TaskActionability.Assess(task, DateTime.Today.AddDays(1).AddHours(9)) is { Actionable: false } gate)
+        {
+            ShowPaletteResponse($"{task.Title} can't be scheduled tomorrow. {gate.Reason} Next: {gate.NextStep}");
+            return;
+        }
+        await SendSchedulingInstructionAsync($"Schedule {name} tomorrow using its predicted calendar requirement.");
+    }
+
+    /// <summary>
+    /// "schedule the budget review for Friday": the named day is kept, and the request goes to Guardian's calendar planning
+    /// as a scheduling instruction only, so the usual approval of calendar changes still applies. Anything uncertain is asked back.
+    /// </summary>
+    private async Task ScheduleOnRequestedDayAsync(string original)
+    {
+        var request = ScheduleRequestParser.Parse(original);
+        if (request is null) { await ScheduleResolvedEntityAsync(original, original); return; }
+        var resolution = request.Target.Length == 0 ? null : ResolveEntity(request.Target, request.Kind);
+        var decision = ScheduleRequestParser.Decide(request, DateTime.Today, resolution);
+        if (!decision.CanSchedule) { ShowPaletteResponse(decision.Question!); return; }
+        var entity = decision.Entity!;
+        var kind = entity.Type == GuardianEntityType.Project ? "project" : "task";
+        var time = request.TimeOfDay is { } t ? $" {t}" : "";
+        await SendSchedulingInstructionAsync(
+            $"Schedule the existing {kind} \"{entity.Name}\" on {decision.Day!.Value:dddd d MMMM yyyy}{time} using its predicted calendar requirement. " +
+            "Only propose calendar time for this item on that date; do not create tasks, run reports or take any other action.");
+    }
+
+    // The instruction goes straight to Guardian's planning conversation; it is not parsed as a command again.
+    private async Task SendSchedulingInstructionAsync(string instruction)
+    {
+        var routing = _routingChatCommand;
+        _routingChatCommand = true;
+        try { ChatInput = instruction; await SendGuardianMessageAsync(); }
+        finally { _routingChatCommand = routing; }
     }
 
     private async Task ExplainRecommendationAsync(string query, string original)
@@ -637,9 +704,16 @@ public partial class MainViewModel
         await SendGuardianMessageAsync();
     }
 
-    private void ShowPaletteResponse(string message)
+    private readonly Nekomata.Core.Guardian.GuardianWit _wit = new();
+
+    /// <summary>Guardian's own reply with, now and then, one dry aside after it (see GuardianPersonality); never altered otherwise.</summary>
+    private string WithPersonality(string message) =>
+        _wit.Decorate(message, Nekomata.Core.Guardian.GuardianPersonality.Level, Nekomata.Core.Guardian.FormalManner.Enabled, DateTimeOffset.Now);
+
+    private void ShowPaletteResponse(string message, bool personality = true)
     {
         message = Nekomata.Core.Guardian.GeneratedTextDeduplicator.RemoveRepeatedBlocks(message);
+        if (personality) message = WithPersonality(message);
         GuardianResponse = message;
         PendingGuardianAction = null;
         PendingGuardianProject = null;

@@ -10,6 +10,7 @@ using Nekomata.Core.Guardian.Recommendations;
 using Nekomata.Core.Guardian.Simulation;
 using Nekomata.Core.Meetings;
 using Nekomata.Core.Missions;
+using Nekomata.Core.Operations;
 using Nekomata.Core.Guardian.Builders;
 using Nekomata.Core.Workspace;
 using Nekomata.Data.Repositories;
@@ -214,6 +215,7 @@ public partial class MainViewModel : ObservableObject
         InitialisePreparedReplies();
         InitialiseDelegations();
         InitialiseMeetingFollowThrough();
+        InitialiseStartupReadiness(); // the voice
 
         _ = LoadAsync();
         _missionSimulationEngine = missionSimulationEngine;
@@ -228,6 +230,8 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PreferredMediaActionLabel));
         OnPropertyChanged(nameof(SpotifyControlsVisibility));
         _ = InitialisePreferredMediaAsync();
+        if (showSplash)
+            _ = OpenStartupLinksAsync(automatic: true);
     }
 
     // ============================================================
@@ -313,6 +317,7 @@ public partial class MainViewModel : ObservableObject
     private async Task LoadAsync()
     {
         var showSplash = !_initialLoadCompleted;
+        var loaded = false;
         if (showSplash)
         {
             IsInitialLoading = true;
@@ -360,6 +365,7 @@ public partial class MainViewModel : ObservableObject
                     _ = SpeakMorningBriefingWithWeeklyAsync();
                 }
             }
+            loaded = true;
         }
         catch (Exception ex) when (!WorkspaceReady)
         {
@@ -367,6 +373,7 @@ public partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            loaded = true; // not a connection problem: finish start-up as before, with the error shown
             MessageBox.Show(
                 ex.ToString(),
                 "Nekomata Error",
@@ -375,11 +382,17 @@ public partial class MainViewModel : ObservableObject
         }
         finally
         {
-            if (showSplash)
+            if (showSplash && loaded)
             {
                 await Task.Delay(350);
                 _initialLoadCompleted = true;
+                CheckStateRegistry();
                 _ = BootSystemsCheckAsync();
+                IsInitialLoading = false;
+            }
+            else if (showSplash)
+            {
+                // Not loaded: the start-up jobs stay pending until the database answers.
                 IsInitialLoading = false;
             }
         }

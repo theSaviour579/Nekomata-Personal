@@ -30,6 +30,14 @@ public class GuardianTaskActionHandler : IGuardianTaskActionHandler
         foreach (var proposedTask in response.Tasks.Where(task => task.Selected))
         {
             var task = _taskMapper.Map(proposedTask, proposedTask.ProjectId ?? response.ProjectId);
+            // A task with no description can't be explained later ("what duties?"): always record where it came from.
+            if (string.IsNullOrWhiteSpace(task.Description))
+            {
+                var why = (response.Message ?? "").Trim();
+                task.Description = $"Added by Guardian on {DateTime.Now:ddd d MMM HH:mm}" +
+                                   (string.IsNullOrWhiteSpace(response.ActionType) ? "" : $" ({response.ActionType})") +
+                                   (why.Length == 0 ? "." : $". Context: {(why.Length > 400 ? why[..400] + "…" : why)}");
+            }
             var id = await _taskRepository.SaveAsync(task);
             task.Id = id;
             result.CreatedTaskIds.Add(id);
@@ -141,6 +149,25 @@ public class GuardianTaskActionHandler : IGuardianTaskActionHandler
             return;
         }
 
+        // the user's correction of a task's value estimate (Value page). Never set from AI suggestions alone: 0 means "not quantified".
+        if (change.Property.Equals("EstimatedBusinessValue", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!change.Reason.StartsWith(ValueCorrectionReason, StringComparison.Ordinal))
+            {
+                result.Messages.Add($"Task {change.EntityId}: value estimates are changed only by your own correction.");
+                return;
+            }
+            if (!decimal.TryParse(change.NewValue, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 0)
+            {
+                result.Messages.Add($"Task {change.EntityId} has an invalid value estimate '{change.NewValue}'.");
+                return;
+            }
+            task.EstimatedBusinessValue = value;
+            await _taskRepository.SaveAsync(task);
+            await RecordUpdatedTaskAsync(task, beforeState, change, result, value == 0 ? "Value estimate cleared." : $"Value estimate set to £{value:N0}.");
+            return;
+        }
+
         if (!GuardianTaskChangeNormalizer.TryNormalizeStatus(
                 change,
                 out var status,
@@ -189,6 +216,9 @@ public class GuardianTaskActionHandler : IGuardianTaskActionHandler
             Confidence = change.Confidence
         });
     }
+
+    /// <summary>The reason prefix that marks a value change as the user's own correction from the Value page.</summary>
+    public const string ValueCorrectionReason = "Value correction";
 
     private async Task RecordUpdatedTaskAsync(
         NekomataTask task,

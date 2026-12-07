@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Nekomata.Core.Planning;
@@ -16,7 +17,6 @@ namespace Nekomata.UI.ViewModels;
 // time is proposed for the organiser to take or leave. "Review my invites" lists them all.
 public partial class MainViewModel
 {
-    private static string InvitesSeenPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "invites-seen.json");
     private DateTimeOffset _invitesCheckedAt;
     private bool _invitesBusy;
     private string? _myMailAddress;
@@ -30,7 +30,16 @@ public partial class MainViewModel
         try
         {
             var assessed = await AssessInvitesAsync(now);
-            var seen = LoadJson<HashSet<string>>(InvitesSeenPath) ?? [];
+            // A1.2: an unreadable list pauses invite items (reported once) instead of re-raising every invite as new.
+            var seenList = HandledState.InvitesSeen.Load();
+            if (StandDown(seenList.Availability)) return;
+            if (seenList.Availability == LedgerAvailability.Lost)
+            {
+                // Lost list (reported in Needs you): current invites count as seen, so none is raised twice.
+                HandledState.InvitesSeen.Add(assessed.Select(a => $"{a.Invite.Id}|{a.Invite.Start:O}"));
+                return;
+            }
+            var seen = seenList.ToHashSet();
             foreach (var a in assessed)
             {
                 var key = $"{a.Invite.Id}|{a.Invite.Start:O}";
@@ -39,7 +48,7 @@ public partial class MainViewModel
                     $"Invite: {a.Invite.Subject} · {a.Invite.Start.LocalDateTime:ddd d MMM HH:mm} · {a.AdviceLabel}",
                     string.Join(" ", a.Reasons), "review_invite", a.Invite.Id, null, a.Invite.Start);
             }
-            SaveJson(InvitesSeenPath, seen.TakeLast(2000).ToHashSet());
+            HandledState.InvitesSeen.Add(seen.Where(k => !seenList.Contains(k))); // atomic merge into the latest file
             // Answered elsewhere (Outlook, phone): clear their items.
             foreach (var id in _inviteAssessments.Keys.Where(id => assessed.All(a => a.Invite.Id != id)).ToList())
             {

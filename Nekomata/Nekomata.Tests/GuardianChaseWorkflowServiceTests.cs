@@ -69,6 +69,53 @@ public sealed class GuardianChaseWorkflowServiceTests
         Assert.Equal(OpenLoopStatus.Open, loop.Status);
     }
 
+    [Fact]
+    public async Task Chases_approved_or_sent_from_the_web_are_refused()
+    {
+        var attempt = Prepared();
+        attempt.Status = GuardianChaseStatus.Approved;
+        var email = new FakeEmail();
+        var conversation = new Nekomata.Core.Guardian.GuardianConversationService(null!, null!,
+            chaseWorkflowService: new GuardianChaseWorkflowService(new FakeChases(attempt), email, new WorkdayJournalService(new FakeEvents())));
+
+        foreach (var message in new[] { "send approved follow ups", "send approved chasers" })
+        {
+            var response = await conversation.AskAsync(new Nekomata.Core.Guardian.GuardianConversationRequest
+            { UserMessage = message, Workspace = new(), CurrentTime = DateTime.Now, Remote = true });
+            Assert.EndsWith("Refused", response.ActionType);
+        }
+        Assert.Empty(email.Sent);
+        Assert.Equal(GuardianChaseStatus.Approved, attempt.Status);
+    }
+
+    [Theory]
+    [InlineData("send approved follow-ups", false, true)]
+    [InlineData("send approved chasers", false, true)]
+    [InlineData("approve the follow-ups", true, false)]
+    [InlineData("approve chasers", true, false)]
+    public void Send_and_approve_chase_phrases_reach_their_own_handler(string message, bool approve, bool send)
+    {
+        Assert.Equal(approve, GuardianOpenLoopCommandIntent.IsApproveChases(message));
+        Assert.Equal(send, GuardianOpenLoopCommandIntent.IsSendChases(message));
+    }
+
+    [Fact]
+    public async Task Send_approved_follow_ups_at_the_desk_sends()
+    {
+        var attempt = Prepared();
+        attempt.Status = GuardianChaseStatus.Approved;
+        var email = new FakeEmail();
+        var conversation = new Nekomata.Core.Guardian.GuardianConversationService(null!, null!,
+            chaseWorkflowService: new GuardianChaseWorkflowService(new FakeChases(attempt), email, new WorkdayJournalService(new FakeEvents())));
+
+        var response = await conversation.AskAsync(new Nekomata.Core.Guardian.GuardianConversationRequest
+        { UserMessage = "send approved follow-ups", Workspace = new(), CurrentTime = DateTime.Now });
+
+        Assert.DoesNotContain("Refused", response.ActionType ?? "");
+        Assert.Single(email.Sent);
+        Assert.Equal(GuardianChaseStatus.Sent, attempt.Status);
+    }
+
     private static GuardianChaseAttempt Prepared() => new()
     {
         Id = Guid.NewGuid(), OpenLoopId = Guid.NewGuid(), Status = GuardianChaseStatus.Prepared,

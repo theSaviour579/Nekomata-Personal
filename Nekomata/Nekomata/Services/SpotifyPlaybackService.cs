@@ -233,24 +233,35 @@ public sealed class SpotifyPlaybackService
         if (_token is null) return Empty("Connect Spotify to enable Arrival Mode");
         try
         {
-            using var response = await ApiAsync(HttpMethod.Get, "me/player", null, cancellationToken);
+            // additional_types=episode: without it Spotify sends no "item" for podcasts (and sometimes for other content),
+            // which used to show "Nothing playing" while music was clearly on.
+            using var response = await ApiAsync(HttpMethod.Get, "me/player?additional_types=track,episode", null, cancellationToken);
             if (response.StatusCode == HttpStatusCode.NoContent) return Empty("Spotify is connected · no active device", true);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
             var root = json.RootElement;
             var device = root.TryGetProperty("device", out var d) ? d : default;
             var item = root.TryGetProperty("item", out var i) ? i : default;
-            var artists = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("artists", out var a)
-                ? string.Join(", ", a.EnumerateArray().Select(x => x.GetProperty("name").GetString())) : string.Empty;
+            var artists = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("artists", out var a) && a.ValueKind == JsonValueKind.Array
+                ? string.Join(", ", a.EnumerateArray().Select(x => x.TryGetProperty("name", out var n) ? n.GetString() : null).Where(x => !string.IsNullOrWhiteSpace(x)))
+                : item.ValueKind == JsonValueKind.Object && item.TryGetProperty("show", out var show) && show.TryGetProperty("name", out var showName)
+                    ? showName.GetString() ?? string.Empty : string.Empty;
+            var isPlaying = root.TryGetProperty("is_playing", out var playing) && playing.ValueKind == JsonValueKind.True;
+            var deviceLabel = device.ValueKind == JsonValueKind.Object && device.TryGetProperty("name", out var dn) ? dn.GetString() ?? string.Empty : string.Empty;
+            var trackName = item.ValueKind == JsonValueKind.Object && item.TryGetProperty("name", out var name) && !string.IsNullOrWhiteSpace(name.GetString())
+                ? name.GetString()!
+                // Playing, but Spotify won't say what (an advert, a private session, a local file): say so rather than "Nothing playing".
+                : isPlaying ? (deviceLabel.Length > 0 ? $"Playing on {deviceLabel}" : "Playing")
+                : "Nothing playing";
             var contextUri = root.TryGetProperty("context", out var context) && context.ValueKind == JsonValueKind.Object && context.TryGetProperty("uri", out var uri)
                 ? uri.GetString() ?? string.Empty : string.Empty;
             return new(true,
-                root.TryGetProperty("is_playing", out var playing) && playing.GetBoolean(),
+                isPlaying,
                 root.TryGetProperty("shuffle_state", out var shuffle) && shuffle.GetBoolean(),
                 device.ValueKind == JsonValueKind.Object && device.TryGetProperty("volume_percent", out var volume) ? volume.GetInt32() : 50,
-                item.ValueKind == JsonValueKind.Object && item.TryGetProperty("name", out var name) ? name.GetString() ?? "Nothing playing" : "Nothing playing",
+                trackName,
                 artists,
-                device.ValueKind == JsonValueKind.Object && device.TryGetProperty("name", out var deviceName) ? deviceName.GetString() ?? string.Empty : string.Empty,
+                deviceLabel,
                 "Premium connected · Arrival Mode ready",
                 contextUri);
         }
@@ -335,6 +346,14 @@ public sealed class SpotifyPlaybackService
             {
                 ["client_id"] = ClientId, ["grant_type"] = "refresh_token", ["refresh_token"] = _token.RefreshToken
             }), ct);
+        if (response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Unauthorized)
+        {
+            // The grant was revoked or has expired for good (invalid_grant). Forget the dead token so that
+            // Connect Spotify asks for consent again instead of retrying it forever.
+            _token = null;
+            try { File.Delete(_tokenPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw new InvalidOperationException("Spotify access has been removed. Use Connect Spotify to sign in again.");
+        }
         await SetTokenFromResponseAsync(response, _token.RefreshToken, ct);
     }
 

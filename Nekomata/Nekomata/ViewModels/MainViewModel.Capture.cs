@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Nekomata.AI.Interfaces;
@@ -27,9 +28,8 @@ public sealed class CaptureDecision
 // with Kev" a fact. Each one appears in Done for you; the email gets the "Guardian" category so it's clearly handled.
 public partial class MainViewModel
 {
-    private static string CaptureSeenPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "capture-seen.json");
-    private HashSet<string>? _captureSeen;
-    private HashSet<string> CaptureSeen => _captureSeen ??= LoadJson<HashSet<string>>(CaptureSeenPath) ?? [];
+    // capture-seen.json (A1.2): read fresh each run through HandledState.CaptureSeen; keys are claimed on disk before a note
+    // becomes a task, so a restart or a second Nekomata can't capture it twice.
     private DateTimeOffset _captureMailCheckedAt;
     private string _myAddress = "";
     private bool _captureBusy;
@@ -40,9 +40,12 @@ public partial class MainViewModel
         _captureBusy = true;
         try
         {
+            var captureSeen = HandledState.CaptureSeen.Load();
+            if (StandDown(captureSeen.Availability)) return; // unreadable record, reported once: nothing captured until it's recovered
+            var lost = captureSeen.Availability == LedgerAvailability.Lost;
             var found = new List<(string Key, string Text, string Source, EmailMessage? Mail, string ChatId)>();
             foreach (var m in _teamsMessages.Where(m => m.IsFromCurrentUser && m.CreatedAt >= now.AddDays(-2)))
-                if (QuickCapture.Extract(m.Body) is { } text && !CaptureSeen.Contains($"teams:{m.Id}"))
+                if (QuickCapture.Extract(m.Body) is { } text && !captureSeen.Contains($"teams:{m.Id}"))
                     found.Add(($"teams:{m.Id}", text, "Teams", null, m.ChatId));
 
             if (now - _captureMailCheckedAt >= TimeSpan.FromMinutes(3))
@@ -53,7 +56,7 @@ public partial class MainViewModel
                 // Teams' chat with yourself isn't in the normal chat list; read it directly where Microsoft allows.
                 var self = await SafeAsync(() => graph.GetSelfChatMessagesAsync(now.AddDays(-2)), (IReadOnlyList<GraphChatMessage>)Array.Empty<GraphChatMessage>());
                 foreach (var m in self)
-                    if (QuickCapture.Extract(m.Body) is { } selfText && !CaptureSeen.Contains($"teams:{m.Id}"))
+                    if (QuickCapture.Extract(m.Body) is { } selfText && !captureSeen.Contains($"teams:{m.Id}"))
                         found.Add(($"teams:{m.Id}", selfText, "Teams", null, "48:notes"));
 
                 // Microsoft To Do: anything in a list called "Guardian", or any task starting "G:".
@@ -61,7 +64,7 @@ public partial class MainViewModel
                 foreach (var t in todo)
                 {
                     var todoText = t.ListName.Trim().Equals("Guardian", StringComparison.OrdinalIgnoreCase) ? t.Title.Trim() : QuickCapture.Extract(t.Title);
-                    if (string.IsNullOrWhiteSpace(todoText) || CaptureSeen.Contains($"todo:{t.Id}")) continue;
+                    if (string.IsNullOrWhiteSpace(todoText) || captureSeen.Contains($"todo:{t.Id}")) continue;
                     if (t.DueAt is { } due) todoText += $" (due {due.LocalDateTime:dddd d MMMM})";
                     found.Add(($"todo:{t.Id}", todoText, "To Do", null, ""));
                 }
@@ -71,16 +74,47 @@ public partial class MainViewModel
                 if (_myAddress.Length > 0)
                 {
                     var mail = await SafeAsync(() => email.GetUnreadInboxAsync(30), (IReadOnlyList<EmailMessage>)Array.Empty<EmailMessage>());
-                    foreach (var m in mail.Where(m => m.SenderAddress.Equals(_myAddress, StringComparison.OrdinalIgnoreCase)))
-                        if ((QuickCapture.Extract(m.Subject) ?? QuickCapture.Extract(m.BodyPreview)) is { } text && !CaptureSeen.Contains($"mail:{m.Id}"))
-                            found.Add(($"mail:{m.Id}", QuickCapture.Extract(m.Subject) is { } s && m.BodyPreview.Trim().Length > 0 ? $"{s}. {Trim(m.BodyPreview, 300)}" : text, "email", m, ""));
+                    var claimed = mail.Where(m => m.SenderAddress.Equals(_myAddress, StringComparison.OrdinalIgnoreCase) && !captureSeen.Contains($"mail:{m.Id}") &&
+                                                  (QuickCapture.Extract(m.Subject) ?? QuickCapture.Extract(m.BodyPreview)) is not null).ToList();
+                    // The From line can be forged: only a note that's also in the user's Sent Items counts (CaptureTrust).
+                    // If Sent Items can't be read, nothing is acted on and the notes wait for the next check.
+                    IReadOnlyList<CaptureTrust.SentCopy>? sentCopies = null;
+                    if (claimed.Count > 0)
+                        try
+                        {
+                            sentCopies = (await email.GetRecentSentMessagesAsync(100))
+                                .Select(s => new CaptureTrust.SentCopy(s.ConversationId, s.Subject, s.ReceivedAt)).ToList();
+                        }
+                        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Capture: Sent Items unreadable, email notes wait: {ex.Message}"); }
+                    foreach (var m in sentCopies is null ? new List<EmailMessage>() : claimed)
+                    {
+                        if (!CaptureTrust.IsSelfSent(m.ConversationId, m.Subject, m.ReceivedAt, sentCopies!))
+                        {
+                            var unverified = HandledState.CaptureSeen.Add([$"mail:{m.Id}"]);
+                            if (lost || unverified.Added.Count == 0) continue; // already recorded (or re-establishing): warn once
+                            RaiseAttention($"capture:unverified:{m.Id}", "Guardian", "Warning", "An email claiming to be from you wasn't acted on",
+                                $"\"{Trim(m.Subject, 80)}\" arrived from your address but isn't in your Sent Items, so it may be forged. Nothing was added " +
+                                "or remembered. If you did send it, add it again by Teams or the quick note box.", "none");
+                            continue;
+                        }
+                        var text = QuickCapture.Extract(m.Subject) ?? QuickCapture.Extract(m.BodyPreview)!;
+                        found.Add(($"mail:{m.Id}", QuickCapture.Extract(m.Subject) is { } s && m.BodyPreview.Trim().Length > 0 ? $"{s}. {Trim(m.BodyPreview, 300)}" : text, "email", m, ""));
+                    }
                 }
             }
 
+            if (lost)
+            {
+                // The capture record went missing (reported in Needs you): what's visible now counts as captured, so no note
+                // becomes a task twice. Notes made while it was missing may need adding again.
+                HandledState.CaptureSeen.Add(found.Select(f => f.Key));
+                Beat("capture", true);
+                return;
+            }
             foreach (var (key, text, source, mail, chatId) in found.Take(10))
             {
-                CaptureSeen.Add(key);
-                SaveJson(CaptureSeenPath, CaptureSeen.TakeLast(2000).ToHashSet());
+                // Claimed on disk first (an atomic merge): only a note this run claimed is captured; none if it can't be saved.
+                if (HandledState.CaptureSeen.Add([key]).Added.Count == 0) continue;
                 await HandleCaptureAsync(text, source, chatId);
                 if (mail is not null)
                     await SafeAsync(async () => { await _services.GetRequiredService<IEmailService>().ApplyCategoryAsync(mail.Id, [], "Guardian"); return true; }, false);

@@ -9,8 +9,11 @@ public sealed record AnticipatedActionSendResult(AnticipatedAction Action, bool 
 
 public sealed class AnticipatedActionWorkflowService(IGraphContextService graph, WorkdayJournalService journal)
 {
+    /// <summary>"Approve the prepared Teams responses". Not a send command: "send approved Teams responses" also contains
+    /// "approve" (in "approved") and must reach the send handler, as Guardian's own prompts tell the user to say.</summary>
     public static bool IsApproveCommand(string message)
     {
+        if (IsSendCommand(message)) return false;
         var value = Normalise(message);
         return value.Contains("approve") && (value.Contains("teams") || value.Contains("anticipated") ||
             value.Contains("prepared response") || value.Contains("prepared reply"));

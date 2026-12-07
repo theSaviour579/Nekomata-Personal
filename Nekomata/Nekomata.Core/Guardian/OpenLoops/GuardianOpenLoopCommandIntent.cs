@@ -24,8 +24,11 @@ public static class GuardianOpenLoopCommandIntent
                value.Contains("open loops");
     }
 
+    /// <summary>"Approve the follow-ups". Not a send command: "send approved follow-ups" also contains "approve" and must
+    /// reach the send handler.</summary>
     public static bool IsApproveChases(string message)
     {
+        if (IsSendChases(message)) return false;
         var value = Normalise(message);
         return value.Contains("approve") && (value.Contains("chaser") || value.Contains("follow up"));
     }

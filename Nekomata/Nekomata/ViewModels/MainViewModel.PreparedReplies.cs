@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.Text;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,7 +43,8 @@ public partial class MainViewModel
         try
         {
             var email = _services.GetRequiredService<IEmailService>();
-            var ledger = LoadLedger(PreparedRepliesLedger);
+            var ledger = HandledState.PreparedReplies.Load();
+            if (StandDown(ledger.Availability)) return; // A1.2: unreadable ledger, reported once; no drafts until it's recovered
             var me = await SafeAsync(() => email.GetMailboxAddressAsync(), "");
             var unread = await SafeAsync<IReadOnlyList<EmailMessage>>(() => email.GetUnreadInboxAsync(40), Array.Empty<EmailMessage>());
             var sent = await SafeAsync<IReadOnlyList<EmailMessage>>(() => email.GetRecentSentMessagesAsync(60), Array.Empty<EmailMessage>());
@@ -50,7 +52,7 @@ public partial class MainViewModel
                 .ToDictionary(g => g.Key, g => g.Max(m => m.ReceivedAt));
 
             var candidates = unread
-                .Where(m => !ledger.Items.ContainsKey(m.Id))
+                .Where(m => !ledger.Contains(m.Id))
                 .Where(m => now - m.ReceivedAt <= TimeSpan.FromDays(2))
                 .Where(m => !InboxTriageText.IsLikelyNoise(m.SenderAddress, m.SenderName, m.Subject))
                 .Where(m => me.Length == 0 || m.ToRecipientAddresses.Any(a => a.Equals(me, StringComparison.OrdinalIgnoreCase)))
@@ -60,6 +62,12 @@ public partial class MainViewModel
                 .OrderByDescending(m => m.ReceivedAt)
                 .Take(15)
                 .ToList();
+            if (ledger.Availability == LedgerAvailability.Lost)
+            {
+                // Lost ledger: what's unread now counts as handled (no second drafts); reported in Needs you.
+                HandledState.PreparedReplies.Baseline(candidates.Select(m => m.Id));
+                return;
+            }
             if (candidates.Count == 0) return;
 
             Think($"Checking {candidates.Count} unread email{(candidates.Count == 1 ? "" : "s")} for ones that need your reply");
@@ -82,11 +90,12 @@ public partial class MainViewModel
             catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Reply triage fell back: {ex.Message}"); }
             if (triage is null) return; // try again next run; nothing is marked handled
 
-            foreach (var m in candidates) ledger.Items[m.Id] = now;
-            SaveLedger(PreparedRepliesLedger, ledger, TimeSpan.FromDays(7));
+            // Claimed on disk before drafting; only emails this run claimed get a draft (none if the claim can't be saved).
+            var claim = HandledState.PreparedReplies.Claim(candidates.Select(m => m.Id));
+            if (!claim.Committed) return;
 
             var needing = triage.Items.Where(i => i.NeedsReply && i.Number >= 1 && i.Number <= candidates.Count)
-                .Select(i => candidates[i.Number - 1]).Distinct().Take(PreparedRepliesPerRun).ToList();
+                .Select(i => candidates[i.Number - 1]).Where(m => claim.IsClaimed(m.Id)).Distinct().Take(PreparedRepliesPerRun).ToList();
             var drafted = new List<EmailMessage>();
             foreach (var message in needing)
             {

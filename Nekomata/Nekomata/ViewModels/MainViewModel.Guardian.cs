@@ -132,7 +132,7 @@ public partial class MainViewModel
             var typed = ChatInput.Trim();
             var intent = GuardianCommandParser.Parse(typed).Intent;
             GuardianCommandMatch? routed = null;
-            if (intent == GuardianCommandIntent.Unknown && PendingChatAttachments.Count == 0 &&
+            if (intent == GuardianCommandIntent.Unknown && PendingChatAttachments.Count == 0 && !AnsweringGuardian() &&
                 !string.Equals(_aiRoutedText, typed, StringComparison.Ordinal))
             {
                 GuardianBusy = true;
@@ -891,6 +891,13 @@ public partial class MainViewModel
                 GuardianResponse = "Select at least one proposed action or remove an item with feedback.";
             GuardianPanelExpanded = true;
             return;
+        }
+
+        // A weekly plan is re-checked against the live calendar and current priorities before anything is booked.
+        if (PendingGuardianAction.ActionType.Equals(Nekomata.Core.Planning.WeeklyPlanning.ActionType, StringComparison.OrdinalIgnoreCase))
+        {
+            try { if (!await WeeklyPlanStillCurrentAsync()) return; }
+            catch (Exception ex) { GuardianResponse = $"I couldn't re-check the plan against the calendar ({ex.GetBaseException().Message}); nothing was booked."; return; }
         }
 
         var calendarTargetDate = selectedChanges

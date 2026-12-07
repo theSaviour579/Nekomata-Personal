@@ -39,7 +39,12 @@ public static class GuardianScorecard
         if (raised.Count == 0) sb.AppendLine("• Nothing raised.");
         else
         {
-            sb.AppendLine($"• Raised {raised.Count} · opened {opened.Count} · dismissed as not useful {dismissed.Count}");
+            var bySource = AttentionNoise.BySource(events);
+            var shownKnown = AttentionNoise.HasShownData(raised);
+            sb.AppendLine($"• Raised {raised.Count}{(shownKnown ? $" · actually shown to you {bySource.Sum(s => s.Shown)} (counted from 30 Oct)" : "")} · opened {opened.Count} · dismissed as not useful {dismissed.Count}");
+            foreach (var s in bySource.Take(8))
+                sb.AppendLine($"• {s.Source}: raised {s.Raised}{(shownKnown ? $" · shown {s.Shown}" : "")} · opened {s.Opened}{(s.Dismissed > 0 ? $" · dismissed {s.Dismissed}" : "")}");
+            if (bySource.Count > 8) sb.AppendLine($"• …and {bySource.Count - 8} smaller sources");
             var noisy = raised.GroupBy(e => e.Category, StringComparer.OrdinalIgnoreCase)
                 .Select(g => (Source: g.Key, Raised: g.Count(), Dismissed: dismissed.Count(d => d.Category.Equals(g.Key, StringComparison.OrdinalIgnoreCase))))
                 .Where(x => x.Raised >= 3 && x.Dismissed * 2 >= x.Raised).OrderByDescending(x => (double)x.Dismissed / x.Raised).Take(3).ToList();
@@ -78,7 +83,10 @@ public static class GuardianScorecard
         var actions = Of("ActionConfirmed").ToList();
         var failed = actions.Where(a => a.Outcome.Equals("Failed", StringComparison.OrdinalIgnoreCase)).ToList();
         sb.AppendLine().AppendLine("ACTIONS YOU CONFIRMED");
+        var declined = Of("DecisionDeclined").ToList();
         sb.AppendLine(actions.Count == 0 ? "• None." : $"• {actions.Count} confirmed · {failed.Count} failed");
+        if (declined.Count > 0)
+            sb.AppendLine($"• {declined.Count} declined ({declined.Count(d => d.Outcome == "Never")} with \"don't suggest this\")");
         foreach (var f in failed.Take(4)) sb.AppendLine($"• Failed: {f.Narrative}");
 
         return sb.ToString().TrimEnd();

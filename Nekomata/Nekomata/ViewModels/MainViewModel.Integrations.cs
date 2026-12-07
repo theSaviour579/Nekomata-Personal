@@ -116,11 +116,17 @@ public partial class MainViewModel
         _spotifyStateTimer.Tick -= SpotifyStateTimerTick;
         _spotifyStateTimer.Tick += SpotifyStateTimerTick;
         _spotifyStateTimer.Start();
-        var currentState = await RefreshSpotifyStateAsync();
+        await RefreshSpotifyStateAsync();
         if (!spotify.HasSavedConnection) return;
-        if (IsDifferentPlaylistPlaying(currentState, spotify))
+        // Read the player directly: the strip's refresh returns nothing while another refresh is running, and nothing used
+        // to mean "start the Arrival Mix".
+        var currentState = await spotify.GetStateAsync();
+        // Spotify didn't answer (network, rate limit): leave whatever is or isn't playing alone rather than guess.
+        if (currentState.Status.StartsWith("Spotify unavailable", StringComparison.Ordinal)) return;
+        if (currentState.IsPlaying)
         {
-            await RaiseSpotifyArrivalPromptAsync(currentState!);
+            // Anything already playing stays: a playlist, an album, a single track, a podcast, the DJ, on any device.
+            if (!IsArrivalPlaying(currentState, spotify)) await RaiseSpotifyArrivalPromptAsync(currentState);
             return;
         }
         try
@@ -133,9 +139,8 @@ public partial class MainViewModel
         finally { SpotifyBusy = false; await RefreshSpotifyStateAsync(); }
     }
 
-    private static bool IsDifferentPlaylistPlaying(SpotifyPlaybackState? state, SpotifyPlaybackService spotify) =>
-        state is { IsPlaying: true, ContextUri: { Length: > 0 } contextUri } &&
-        !contextUri.Equals(spotify.ArrivalPlaylistUri, StringComparison.OrdinalIgnoreCase);
+    private static bool IsArrivalPlaying(SpotifyPlaybackState state, SpotifyPlaybackService spotify) =>
+        state.ContextUri.Length > 0 && state.ContextUri.Equals(spotify.ArrivalPlaylistUri, StringComparison.OrdinalIgnoreCase);
 
     // Ambient, not a modal: Guardian mentions it once by voice and leaves the actual
     // decision as an Attention Centre item, so an unattended launch never sits blocked
@@ -170,7 +175,13 @@ public partial class MainViewModel
         finally { SpotifyBusy = false; await RefreshSpotifyStateAsync(); }
     }
 
-    private async void SpotifyStateTimerTick(object? sender, EventArgs e) => await RefreshSpotifyStateAsync();
+    private async void SpotifyStateTimerTick(object? sender, EventArgs e)
+    {
+        try { await RefreshSpotifyStateAsync(); }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Spotify refresh failed safely: {ex.Message}"); }
+    }
+
+    private bool _spotifyRefreshing;
 
     [RelayCommand]
     private async Task ConnectSpotifyAsync()
@@ -249,10 +260,24 @@ public partial class MainViewModel
 
     private async Task<SpotifyPlaybackState?> RefreshSpotifyStateAsync()
     {
-        if (SpotifyBusy) return null;
-        var state = await _services.GetRequiredService<SpotifyPlaybackService>().GetStateAsync();
+        if (SpotifyBusy || _spotifyRefreshing) return null;
+        // The now-playing strip must keep itself up to date however the app was started (the poll used to start
+        // only with the splash screen, so after some starts the strip froze on "Nothing playing").
+        if (_spotifyStateTimer is null)
+        {
+            _spotifyStateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _spotifyStateTimer.Tick += SpotifyStateTimerTick;
+            _spotifyStateTimer.Start();
+        }
+        SpotifyPlaybackState state;
+        _spotifyRefreshing = true;
+        try { state = await _services.GetRequiredService<SpotifyPlaybackService>().GetStateAsync(); }
+        finally { _spotifyRefreshing = false; }
         SpotifyIntegrationStatus = state.Status;
-        SpotifyTrack = state.Track;
+        // When nothing can be shown, say why (no device, Spotify unavailable, reconnect needed) instead of a bare "Nothing playing".
+        SpotifyTrack = state.Track == "Nothing playing" && !state.Status.StartsWith("Premium connected", StringComparison.Ordinal)
+            ? state.Status
+            : state.Track;
         SpotifyArtist = state.Artist;
         SpotifyDevice = state.Device;
         SpotifyIsPlaying = state.IsPlaying;

@@ -18,8 +18,8 @@
             <!-- FOCUS: the Guardian core counts the session down in cyan; everything else is quiet. -->
             <StackPanel Grid.Row="0" Margin="0,0,0,26">
                 <DockPanel Margin="0,0,0,10">
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding CurrentDateTime, StringFormat={}{0:HH:mm}}" FontFamily="Cascadia Mono, Consolas" FontSize="24" Foreground="#8C96B0"/>
-                    <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#5D6784" VerticalAlignment="Center"><Run Text="● " Foreground="#42D9FF"/><Run Text="GUARDIAN IS GUARDING YOUR FOCUS"/></TextBlock>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding CurrentDateTime, StringFormat={}{0:HH:mm}}" FontFamily="Cascadia Mono, Consolas" FontSize="24" Foreground="#8F8CAD"/>
+                    <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="#5D6784" VerticalAlignment="Center"><Run Text="● " Foreground="#38D3E6"/><Run Text="GUARDIAN IS GUARDING YOUR FOCUS"/></TextBlock>
                 </DockPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -28,23 +28,23 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,30,0" MaxWidth="300" Opacity="0.85">
-                        <TextBlock Text="HELD FOR LATER" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8C96B0" HorizontalAlignment="Right"/>
+                        <TextBlock Text="HELD FOR LATER" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8F8CAD" HorizontalAlignment="Right"/>
                         <TextBlock Text="{Binding HomeHeldCount}" FontFamily="Cascadia Mono, Consolas" FontSize="40" Foreground="#B7C0D6" HorizontalAlignment="Right" Margin="0,6,0,0"/>
-                        <TextBlock Text="Spoken updates Guardian is holding until this session ends." FontSize="13" Foreground="#8C96B0" TextWrapping="Wrap" TextAlignment="Right"/>
-                        <TextBlock Text="AFTER THIS" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8C96B0" HorizontalAlignment="Right" Margin="0,24,0,0"/>
+                        <TextBlock Text="Spoken updates Guardian is holding until this session ends." FontSize="13" Foreground="#8F8CAD" TextWrapping="Wrap" TextAlignment="Right"/>
+                        <TextBlock Text="AFTER THIS" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8F8CAD" HorizontalAlignment="Right" Margin="0,24,0,0"/>
                         <TextBlock Text="{Binding HomeNowNext}" FontSize="13" Foreground="#B7C0D6" TextWrapping="Wrap" TextAlignment="Right" Margin="0,6,0,0"/>
                     </StackPanel>
                     <Grid Grid.Column="1" Width="560" Height="560">
                         <Viewbox>
                             <home:GuardianCore Items="{Binding HomeCoreItems}" DayStart="{Binding HomeCoreDayStart}" DayEnd="{Binding HomeCoreDayEnd}" Now="{Binding HomeNow}"
-                                               ShowNow="True" DimDay="True" Progress="{Binding MissionCoreProgress}" Accent="#42D9FF" State="{Binding GuardianPresenceState}"
+                                               ShowNow="True" DimDay="True" Progress="{Binding MissionCoreProgress}" Accent="#38D3E6" State="{Binding GuardianPresenceState}"
                                                Calm="{Binding HomeCalm}"/>
                         </Viewbox>
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="260">
-                            <TextBlock Text="{Binding MissionStateText}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#42D9FF" HorizontalAlignment="Center" TextAlignment="Center"/>
-                            <TextBlock Text="{Binding Workspace.CurrentMission.Title}" FontSize="24" FontWeight="SemiBold" Foreground="#E6E9F5" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" MaxHeight="64" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding MissionStateText}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#38D3E6" HorizontalAlignment="Center" TextAlignment="Center"/>
+                            <TextBlock Text="{Binding Workspace.CurrentMission.Title}" FontSize="24" FontWeight="SemiBold" Foreground="#E8E6F5" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,0" MaxHeight="64" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding MissionRemaining}" FontFamily="Cascadia Mono, Consolas" FontSize="56" Foreground="#DFF7FF" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                            <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8C96B0" HorizontalAlignment="Center"><Run Text="ELAPSED "/><Run Text="{Binding MissionElapsed, Mode=OneWay}"/></TextBlock>
+                            <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8F8CAD" HorizontalAlignment="Center"><Run Text="ELAPSED "/><Run Text="{Binding MissionElapsed, Mode=OneWay}"/></TextBlock>
                         </StackPanel>
                     </Grid>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="30,0,0,0" MaxWidth="300" Opacity="0.85">
@@ -56,7 +56,7 @@
                 </Grid>
                 <WrapPanel HorizontalAlignment="Center" Margin="0,18,0,0">
                     <Button Content="Done" Command="{Binding CompleteMissionCommand}" Height="48" Padding="28,0" Margin="6,0" FontSize="15"
-                            Background="#7B5DFF" Foreground="White" BorderThickness="0"/>
+                            Background="#7C5CFF" Foreground="White" BorderThickness="0"/>
                     <Button Content="{Binding MissionPauseButtonText}" Command="{Binding ToggleMissionPauseCommand}" Height="48" Padding="22,0" Margin="6,0" FontSize="15"
                             ToolTip="Pause or resume without losing elapsed time"/>
                     <Button Content="Need more time" Command="{Binding MissionNeedsMoreTimeCommand}" Height="48" Padding="22,0" Margin="6,0" FontSize="15"/>
@@ -72,7 +72,7 @@
                  when they're wanted; music and the interrupt key sit quietly on one line. -->
             <StackPanel Grid.Row="1" MaxWidth="900" Margin="0,0,0,24">
                     <!-- Guardian accountability check-in -->
-                    <Border CornerRadius="20" Padding="18" Margin="0,0,0,18"
+                    <Border CornerRadius="4" Padding="18" Margin="0,0,0,18"
                             Background="#332B1D" BorderBrush="{DynamicResource NekoWarningBrush}" BorderThickness="1">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -102,7 +102,7 @@
 
                     <TextBlock Text="{Binding MissionCheckInStatus}" Style="{DynamicResource NekoTinyText}" HorizontalAlignment="Center"
                                TextWrapping="Wrap" Margin="4,0,4,10"/>
-                    <Border CornerRadius="20" Padding="18" Margin="0,0,0,14"
+                    <Border CornerRadius="4" Padding="18" Margin="0,0,0,14"
                             Background="#352431" BorderBrush="{DynamicResource NekoWarningBrush}" BorderThickness="1">
                         <Border.Style>
                             <Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/>
@@ -134,11 +134,11 @@
                             ToolTip="Pause and triage a human interruption without automatically changing priority">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="B" CornerRadius="8" BorderThickness="1" BorderBrush="#80FFC857" Background="Transparent" Padding="14,7">
-                                    <TextBlock Text="⚡ INTERRUPT  F8" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#FFC857"/>
+                                <Border x:Name="B" CornerRadius="4" BorderThickness="1" BorderBrush="#80F2B84B" Background="Transparent" Padding="14,7">
+                                    <TextBlock Text="⚡ INTERRUPT  F8" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#F2B84B"/>
                                 </Border>
                                 <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#26FFC857"/></Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#26F2B84B"/></Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Button.Template>
@@ -154,19 +154,19 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="B" CornerRadius="8" BorderThickness="1" BorderBrush="#4D9C85FF" Background="Transparent">
+                                            <Border x:Name="B" CornerRadius="4" BorderThickness="1" BorderBrush="#4DB9A6FF" Background="Transparent">
                                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                             <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#267B5DFF"/></Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#267C5CFF"/></Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Setter.Value>
                                 </Setter>
                             </Style>
                         </StackPanel.Resources>
-                        <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8C96B0" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" Margin="0,0,6,0">
-                            <Run Text="♪ " Foreground="#46F0B4"/><Run Text="{Binding SpotifyTrack, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding SpotifyArtist, Mode=OneWay}" Foreground="#5D6784"/>
+                        <TextBlock ToolTip="{Binding SpotifyIntegrationStatus}" FontFamily="Cascadia Mono, Consolas" FontSize="11" Foreground="#8F8CAD" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" Margin="0,0,6,0">
+                            <Run Text="♪ " Foreground="#6EE7B7"/><Run Text="{Binding SpotifyTrack, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding SpotifyArtist, Mode=OneWay}" Foreground="#5D6784"/>
                         </TextBlock>
                         <Button Command="{Binding SpotifyPreviousCommand}" Style="{StaticResource Icon}" ToolTip="Previous"><TextBlock Text="&#xE892;" FontFamily="Segoe MDL2 Assets" FontSize="12"/></Button>
                         <Button Command="{Binding ToggleSpotifyPlaybackCommand}" Style="{StaticResource Icon}" ToolTip="Play / pause">

@@ -65,7 +65,9 @@ public partial class MainViewModel
             {
                 var list = SpokenList(fresh.Select(i => i.What));
                 SetPendingAutonomyAction($"add {(fresh.Count == 1 ? "a task" : $"{fresh.Count} tasks")} from your email promises",
-                    () => CreatePromiseTasksAsync(fresh));
+                    () => CreatePromiseTasksAsync(fresh),
+                    why: $"You promised it by email: {list}.",
+                    ifIgnored: "they're not tracked, and nothing reminds you before they're due.");
                 await SpeakGuardianAsync($"From your sent emails: {list}. Want {(fresh.Count == 1 ? "it as a task" : "them as tasks")}? Say do it.");
                 return;
             }

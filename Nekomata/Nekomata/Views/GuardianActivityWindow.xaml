@@ -28,7 +28,7 @@
             </Style.Triggers>
         </Style>
         <DataTemplate x:Key="JournalEventTemplate">
-            <Border Margin="0,0,0,10" Padding="14" CornerRadius="12" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
+            <Border Margin="0,0,0,10" Padding="14" CornerRadius="4" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding TimeLabel}" Foreground="{DynamicResource NekoAccentBrush}" FontWeight="Bold"/>
                     <StackPanel Grid.Column="1">
@@ -39,7 +39,7 @@
                         </TextBlock>
                         <Expander Header="DECISION PROVENANCE" Margin="0,9,0,0" Foreground="{DynamicResource NekoAccentBrush}">
                             <Expander.Style><Style TargetType="Expander"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasProvenance}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Expander.Style>
-                            <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="8" Padding="10" Margin="0,6,0,0" TextElement.Foreground="{DynamicResource NekoTextBrush}">
+                            <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="10" Margin="0,6,0,0" TextElement.Foreground="{DynamicResource NekoTextBrush}">
                                 <StackPanel>
                                     <TextBlock Text="WHY GUARDIAN ACTED" Foreground="{DynamicResource NekoSpiritPurpleBrush}" FontWeight="Bold"/>
                                     <TextBlock Text="{Binding Recommendation}" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -67,7 +67,7 @@
             </StackPanel>
             <Button Content="REFRESH" Command="{Binding LoadCommand}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
-        <Border Grid.Row="1" Margin="0,16,0,14" Padding="12" CornerRadius="10" Background="{DynamicResource NekoSurfaceAltBrush}">
+        <Border Grid.Row="1" Margin="0,16,0,14" Padding="12" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}">
             <TextBlock Text="{Binding Status}" Foreground="{DynamicResource NekoMutedTextBrush}" TextWrapping="Wrap"/>
         </Border>
         <TabControl Grid.Row="2" SelectedIndex="{Binding SelectedTabIndex}">
@@ -79,7 +79,7 @@
                 <ItemsControl ItemsSource="{Binding Entries}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Margin="0,0,0,12" Padding="16" CornerRadius="14" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
+                        <Border Margin="0,0,0,12" Padding="16" CornerRadius="4" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel>
@@ -106,13 +106,13 @@
                 </ItemsControl>
             </StackPanel></ScrollViewer></TabItem>
             <TabItem Header="INSIGHTS"><ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl ItemsSource="{Binding Insights}"><ItemsControl.ItemTemplate><DataTemplate>
-                <Border Margin="0,0,0,12" Padding="16" CornerRadius="14" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoSpiritPurpleBrush}" BorderThickness="1">
+                <Border Margin="0,0,0,12" Padding="16" CornerRadius="4" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoSpiritPurpleBrush}" BorderThickness="1">
                     <StackPanel><TextBlock Text="{Binding Title}" FontWeight="Bold" Foreground="{DynamicResource NekoAccentBrush}"/><TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Margin="0,6,0,0"/></StackPanel>
                 </Border>
             </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer></TabItem>
             <TabItem Header="PRODUCT FRICTION">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
-                    <Border Padding="16" CornerRadius="12" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,0,14">
+                    <Border Padding="16" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,0,14">
                         <StackPanel>
                             <TextBlock Text="PRODUCT FRICTION" Foreground="{DynamicResource NekoAccentBrush}" FontWeight="Bold" FontSize="18"/>
                             <TextBlock Text="Frequency × time lost × annoyance. Derived only from meaningful Chronicle events." Foreground="{DynamicResource NekoMutedTextBrush}" Margin="0,5,0,0" TextWrapping="Wrap"/>
@@ -120,7 +120,7 @@
                         </StackPanel>
                     </Border>
                     <ItemsControl ItemsSource="{Binding FrictionItems}"><ItemsControl.ItemTemplate><DataTemplate>
-                        <Border Margin="0,0,0,12" Padding="16" CornerRadius="14" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoWarningBrush}" BorderThickness="1">
+                        <Border Margin="0,0,0,12" Padding="16" CornerRadius="4" Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoWarningBrush}" BorderThickness="1">
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="{Binding Area}" FontWeight="Bold" FontSize="17" Foreground="{DynamicResource NekoAccentBrush}"/>

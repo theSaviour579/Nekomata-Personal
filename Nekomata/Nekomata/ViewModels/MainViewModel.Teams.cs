@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -40,6 +41,9 @@ public sealed class TeamsUpdate
     /// <summary>ask, decision, change, problem or update.</summary>
     public string Kind { get; set; } = "update";
     public string Summary { get; set; } = "";
+    /// <summary>What the sender actually wrote (single-sender chats only; newest last, capped). The escalation radar scores
+    /// this rather than the AI summary, whose own wording ("following up", "chasing") isn't the sender's.</summary>
+    public string Said { get; set; } = "";
     public DateTimeOffset At { get; set; }
     public int Messages { get; set; }
     public bool FromManager { get; set; }
@@ -90,7 +94,6 @@ public partial class MainViewModel
     private static string TeamsFile(string name) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", name);
     private static string TeamsSettingsPath => TeamsFile("teams-settings.json");
     private static string TeamsUpdatesPath => TeamsFile("teams-updates.json");
-    private static string TeamsSeenPath => TeamsFile("teams-seen.json");
 
     private static readonly TimeSpan TeamsPollInterval = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan TeamsAlertFreshFor = TimeSpan.FromHours(2);
@@ -101,8 +104,7 @@ public partial class MainViewModel
     private TeamsSettings TeamsConfig => _teamsSettings ??= LoadJson<TeamsSettings>(TeamsSettingsPath) ?? new TeamsSettings();
     private List<TeamsUpdate>? _teamsUpdates;
     private List<TeamsUpdate> TeamsUpdates => _teamsUpdates ??= LoadJson<List<TeamsUpdate>>(TeamsUpdatesPath) ?? [];
-    private HashSet<string>? _teamsSeen;
-    private HashSet<string> TeamsSeen => _teamsSeen ??= LoadJson<HashSet<string>>(TeamsSeenPath) ?? [];
+    // teams-seen.json (A1.2): read fresh each review through HandledState.TeamsSeen and merged back atomically.
     private readonly List<GraphChatMessage> _teamsMessages = [];
     private readonly DispatcherTimer _teamsTimer = new() { Interval = TeamsPollInterval };
     private DateTimeOffset? _teamsLastPoll;
@@ -192,11 +194,21 @@ public partial class MainViewModel
 
     private async Task ReviewNewTeamsMessagesAsync(DateTimeOffset now)
     {
-        var groups = TeamsSignals.GroupNew(_teamsMessages, TeamsSeen);
+        // A1.2: an unreadable list pauses Teams summaries (reported once) rather than announcing old messages as new.
+        var seenList = HandledState.TeamsSeen.Load();
+        if (StandDown(seenList.Availability)) return;
+        var teamsSeen = seenList.ToHashSet();
+        var groups = TeamsSignals.GroupNew(_teamsMessages, teamsSeen);
+        if (seenList.Availability == LedgerAvailability.Lost)
+        {
+            // Lost list (reported in Needs you): what's here now counts as seen, so nothing is announced twice.
+            HandledState.TeamsSeen.Add(groups.SelectMany(g => g.NewMessages).Select(TeamsSignals.Key));
+            return;
+        }
         if (groups.Count == 0) return;
         // Older than a day (first run, or a long time away): not news any more, so they're not summarised.
         foreach (var stale in groups.Where(g => now - g.Latest.CreatedAt > TeamsReviewWindow))
-            foreach (var message in stale.NewMessages) TeamsSeen.Add(TeamsSignals.Key(message));
+            foreach (var message in stale.NewMessages) teamsSeen.Add(TeamsSignals.Key(message));
         var fresh = groups.Where(g => now - g.Latest.CreatedAt <= TeamsReviewWindow).TakeLast(24).ToList();
 
         var spoken = new List<string>();
@@ -205,7 +217,7 @@ public partial class MainViewModel
             var reviewed = await ReviewTeamsBatchAsync(batch);
             foreach (var group in batch)
             {
-                foreach (var message in group.NewMessages) TeamsSeen.Add(TeamsSignals.Key(message));
+                foreach (var message in group.NewMessages) teamsSeen.Add(TeamsSignals.Key(message));
                 reviewed.TryGetValue(group.ChatId, out var item);
                 var latest = group.Latest;
                 var fromManager = group.NewMessages.Any(m => IsTeamsManager(m.Sender));
@@ -220,6 +232,7 @@ public partial class MainViewModel
                     Sender = senders.Count == 1 ? senders[0] : string.Join(", ", senders.Take(3).Select(TeamsSignals.FirstName)),
                     Kind = kind is "ask" or "decision" or "change" or "problem" ? kind : "update",
                     Summary = item?.Summary?.Trim() is { Length: > 0 } summary ? summary : $"{TeamsSignals.FirstName(latest.Sender)}: {Trim(latest.Body, 140)}",
+                    Said = senders.Count == 1 ? string.Join("\n", group.NewMessages.Where(m => !m.IsFromCurrentUser).Select(m => m.Body)) : "",
                     At = latest.CreatedAt, Messages = group.NewMessages.Count,
                     FromManager = fromManager, Urgent = urgent, MentionsMe = mention,
                     NeedsReply = item?.NeedsReply ?? (group.IsOneToOne && latest.Body.TrimEnd().EndsWith('?'))
@@ -230,6 +243,8 @@ public partial class MainViewModel
                 {
                     update.FromManager |= open.FromManager; update.Urgent |= open.Urgent; update.MentionsMe |= open.MentionsMe;
                     update.NeedsReply |= open.NeedsReply; update.Messages += open.Messages;
+                    if (update.Said.Length > 0 && open.Said.Length > 0 && open.Sender == update.Sender) update.Said = open.Said + "\n" + update.Said;
+                    if (update.Said.Length > 1500) update.Said = update.Said[^1500..];
                     TeamsUpdates.Remove(open);
                 }
                 TeamsUpdates.Add(update);
@@ -244,7 +259,7 @@ public partial class MainViewModel
             }
         }
         SaveTeamsUpdates();
-        SaveJson(TeamsSeenPath, TeamsSeen.TakeLast(5000).ToHashSet());
+        HandledState.TeamsSeen.Add(teamsSeen.Where(k => !seenList.Contains(k))); // atomic merge into the latest file
 
         if (spoken.Count > 0 && now - _teamsLastSpoke > TimeSpan.FromMinutes(3))
         {

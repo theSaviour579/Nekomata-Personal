@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Foreground="{DynamicResource NekoTextBrush}">
     <StackPanel>
-        <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="14" Margin="0,0,0,18">
+        <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="14" Margin="0,0,0,18">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="OPEN GUARDIAN SETTINGS" Command="{Binding OpenGuardianSettingsCommand}" Background="{DynamicResource NekoSpiritPurpleBrush}"/>
                 <StackPanel VerticalAlignment="Center">
@@ -32,7 +32,7 @@
             </StackPanel>
         </Grid>
 
-        <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="10" Padding="12,9"
+        <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="4" Padding="12,9"
                 Margin="0,0,0,14">
             <Grid>
                 <TextBlock Text="{Binding DiagnosticsStatus}" TextWrapping="Wrap"
@@ -53,7 +53,7 @@
         </Border>
 
         <!-- What Guardian may do on its own, and what it has done today. Changes save immediately. -->
-        <Border Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoAccentBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,14">
+        <Border Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="16" Margin="0,0,0,14">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -65,7 +65,7 @@
                 <ItemsControl ItemsSource="{Binding AutonomyRows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="12" Padding="14,10" Margin="0,0,0,7">
+                            <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="4" Padding="14,10" Margin="0,0,0,7">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="230"/>
@@ -103,16 +103,16 @@
             </StackPanel>
         </Border>
 
-        <Border Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoAccentBrush}" BorderThickness="1" CornerRadius="14" Padding="16" Margin="0,0,0,14">
+        <Border Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{DynamicResource NekoAccentBrush}" BorderThickness="1" CornerRadius="4" Padding="16" Margin="0,0,0,14">
             <StackPanel>
                 <TextBlock Text="GUARDIAN POLICY ACCOUNTABILITY" Style="{DynamicResource NekoSectionTitleText}"/>
                 <TextBlock Text="Observational evidence and post-activation effectiveness are measured separately. Natural exceptions remain as counterfactual evidence." Foreground="{DynamicResource NekoMutedTextBrush}" TextWrapping="Wrap" Margin="0,5,0,12"/>
                 <ItemsControl ItemsSource="{Binding Workspace.Policies}"><ItemsControl.ItemTemplate><DataTemplate>
-                    <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="12" Padding="14" Margin="0,0,0,9">
+                    <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="4" Padding="14" Margin="0,0,0,9">
                         <StackPanel>
                             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="{DynamicResource NekoAccentBrush}" TextWrapping="Wrap" Margin="0,0,18,0"/>
-                                <Border Grid.Column="1" Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="8" Padding="10,5" VerticalAlignment="Top"><TextBlock><Run Text="{Binding Lifecycle, Mode=OneWay}" FontWeight="Bold"/><Run Text=" · "/><Run Text="{Binding ConfidencePercent, Mode=OneWay}"/><Run Text="% · n="/><Run Text="{Binding EvidenceCount, Mode=OneWay}"/></TextBlock></Border>
+                                <Border Grid.Column="1" Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="10,5" VerticalAlignment="Top"><TextBlock><Run Text="{Binding Lifecycle, Mode=OneWay}" FontWeight="Bold"/><Run Text=" · "/><Run Text="{Binding ConfidencePercent, Mode=OneWay}"/><Run Text="% · n="/><Run Text="{Binding EvidenceCount, Mode=OneWay}"/></TextBlock></Border>
                             </Grid>
                             <TextBlock Text="{Binding Statement}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             <TextBlock Text="{Binding AccountabilitySummary}" Foreground="{DynamicResource NekoMutedTextBrush}" TextWrapping="Wrap" Margin="0,7,0,0"/>
@@ -168,7 +168,7 @@
 
         <Border Background="{DynamicResource NekoCardGradientBrush}"
                 BorderBrush="{DynamicResource NekoSpiritPurpleBrush}" BorderThickness="1"
-                CornerRadius="14" Padding="16" Margin="0,0,0,14">
+                CornerRadius="4" Padding="16" Margin="0,0,0,14">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
@@ -186,7 +186,7 @@
 
         <Border Background="{DynamicResource NekoCardGradientBrush}"
                 BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
-                CornerRadius="14" Padding="16" Margin="0,0,0,14">
+                CornerRadius="4" Padding="16" Margin="0,0,0,14">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel>
@@ -229,7 +229,7 @@
                 <DataTemplate>
                     <Border Background="{DynamicResource NekoCardGradientBrush}"
                             BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1"
-                            CornerRadius="14" Padding="16" Margin="0,0,0,10">
+                            CornerRadius="4" Padding="16" Margin="0,0,0,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="190"/>
@@ -248,7 +248,7 @@
                                 <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource NekoMutedTextBrush}"
                                            TextWrapping="Wrap" Margin="0,4,0,0"/>
                             </StackPanel>
-                            <Border Grid.Column="2" CornerRadius="8" Padding="10,5" VerticalAlignment="Top">
+                            <Border Grid.Column="2" CornerRadius="4" Padding="10,5" VerticalAlignment="Top">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{DynamicResource NekoSurfaceSoftBrush}"/>
@@ -285,7 +285,7 @@
         </ItemsControl>
 
         <Border Background="#101A26" BorderBrush="{DynamicResource NekoBorderSoftBrush}"
-                BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,6,0,0">
+                BorderThickness="1" CornerRadius="4" Padding="14" Margin="0,6,0,0">
             <StackPanel>
                 <TextBlock Text="PRIVACY" Style="{DynamicResource NekoSectionTitleText}"/>
                 <TextBlock Text="Diagnostics contain connection names, health results, timings and safe error messages. API keys, passwords and tokens are never included. Personal backups contain workspace data and your display name, but never saved credentials."

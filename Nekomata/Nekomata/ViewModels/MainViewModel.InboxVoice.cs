@@ -219,7 +219,8 @@ public partial class MainViewModel
     private async Task RespondAndSpeakAsync(string message)
     {
         if (GuardianPresenceState == GuardianPresenceState.Thinking) GuardianPresenceState = GuardianPresenceState.Idle;
-        ShowPaletteResponse(message);
+        message = WithPersonality(message); // the same aside, if any, on screen and aloud
+        ShowPaletteResponse(message, personality: false);
         // The dashes are for the screen; spoken, each line is just its own sentence.
         await SpeakGuardianAsync(message.Replace("\n- ", "\n").Replace("\r\n- ", "\r\n"), true);
     }

@@ -31,6 +31,11 @@ public sealed class MusicCommandTests
         Assert.NotEqual(GuardianCommandIntent.Music, GuardianCommandParser.Parse(text).Intent);
 
     [Fact]
-    public void The_focus_protocol_is_valid() =>
-        Assert.Equal(GuardianCommandIntent.Music, GuardianCommandParser.Parse(Protocols.Find("focus", [])!.Steps[0]).Intent);
+    public void The_focus_protocol_leaves_music_that_is_already_playing()
+    {
+        // "I need to concentrate" must not swap out whatever the user is already listening to.
+        var step = GuardianCommandParser.Parse(Protocols.Find("focus", [])!.Steps[0]);
+        Assert.Equal(GuardianCommandIntent.Music, step.Intent);
+        Assert.Equal("focus-if-quiet", step.Argument);
+    }
 }

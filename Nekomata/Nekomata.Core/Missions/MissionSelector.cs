@@ -89,6 +89,10 @@ public class MissionSelector : IMissionSelector
                                 reason.Explanation))
                     : BuildFallbackReason(
                         candidate);
+
+            // A follow-up step leads with why the task behind it is waiting, so the plan explains itself.
+            if (string.Equals(candidate.SourceType, "FollowUp", StringComparison.OrdinalIgnoreCase))
+                candidate.RecommendationReason = $"{candidate.Description} {candidate.RecommendationReason}".Trim();
         }
 
         // Deferred work must never displace actionable work. Only enter the

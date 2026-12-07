@@ -79,6 +79,8 @@ public partial class MainViewModel
 
         _activeMission = mission;
         _manualObjectiveOverride = null;
+        PushSubject(Nekomata.Core.Guardian.Context.Subject.Create(Nekomata.Core.Guardian.Context.SubjectKind.Mission, $"mission:{mission.Title}",
+            mission.Title, mission.Description ?? "", DateTimeOffset.Now, "focus", taskId: mission.TaskId));
         MissionActive = true;
         MissionPaused = false;
         MissionOverrun = false;
@@ -521,7 +523,7 @@ public partial class MainViewModel
             if (mission.TaskId is null &&
                 mission.SourceType.Equals("Calendar", StringComparison.OrdinalIgnoreCase))
             {
-                mission.TaskId = ResolveCalendarTaskId(FindCalendarEventForMission(mission, DateTimeOffset.Now));
+                mission.TaskId = ResolveCalendarTaskId(FindCalendarEventForMission(mission, DateTimeOffset.Now, CalendarEvents.ToList()));
             }
 
             if (mission.TaskId is not null)
@@ -533,6 +535,10 @@ public partial class MainViewModel
                 await taskRepository.CompleteAsync(
                     mission.TaskId.Value);
             }
+            // A follow-up step: record the chase and clear its date; the waiting task itself is not completed.
+            if (mission.SourceType.Equals("FollowUp", StringComparison.OrdinalIgnoreCase))
+                await Nekomata.Core.Workspace.TaskFollowUps.RecordDoneAsync(
+                    _services.GetRequiredService<ITaskRepository>(), memoryRepository, mission.SourceRecordId, DateTime.Now);
 
             await _missionSessionService
                 .RecordCompletedMissionAsync(
@@ -540,8 +546,21 @@ public partial class MainViewModel
                     MissionStartedAt ?? DateTime.Now,
                     elapsed,
                     CaptureMissionWorkSegments(MissionStartedAt ?? DateTime.Now, elapsed));
-            await BackfillWorkedObjectiveToCalendarAsync(mission, MissionStartedAt ?? DateTime.Now, elapsed);
-            await CompletePolicyObservationAsync(mission, "Successful", Math.Max(0, (int)Math.Ceiling(elapsed.TotalMinutes)));
+            // Everything after the task itself is bookkeeping against online services (calendar, Halo, the dashboard).
+            // A slow one used to fail the whole "Done" with a timeout and leave the focus screen stuck; now each step
+            // is tried on its own and anything that didn't happen is mentioned, while the mission still completes.
+            var skipped = new List<string>();
+            async Task Step(string what, Func<Task> step)
+            {
+                try { await step(); }
+                catch (Exception stepError)
+                {
+                    skipped.Add(what);
+                    System.Diagnostics.Debug.WriteLine($"Mission completion step '{what}' failed: {stepError.Message}");
+                }
+            }
+            await Step("the calendar record", () => BackfillWorkedObjectiveToCalendarAsync(mission, MissionStartedAt ?? DateTime.Now, elapsed));
+            await Step("the learning record", () => CompletePolicyObservationAsync(mission, "Successful", Math.Max(0, (int)Math.Ceiling(elapsed.TotalMinutes))));
             await RecordWorkdayEventAsync(new WorkdayEvent
             {
                 EventType = "ObjectiveCompleted", Category = "Mission", Title = "Objective completed",
@@ -558,7 +577,7 @@ public partial class MainViewModel
             _activeCorrelationId = null;
             _activeDecisionEventId = null;
 
-            await memoryRepository.AddAsync(
+            await Step("Guardian's memory", () => memoryRepository.AddAsync(
                 new GuardianMemory
                 {
                     Category = "MissionCompleted",
@@ -582,21 +601,23 @@ public partial class MainViewModel
 
                     TaskId = mission.TaskId,
                     ProjectId = mission.ProjectId
-                });
+                }));
             if (string.Equals(
         mission.SourceType,
         "Project",
         StringComparison.OrdinalIgnoreCase)
     && mission.ProjectId is not null)
             {
-                await UpdateProjectAfterMissionAsync(
-                    mission.ProjectId.Value);
+                await Step("the project", () => UpdateProjectAfterMissionAsync(
+                    mission.ProjectId.Value));
             }
 
-            var calendarRecovery = await ReconcileCompletedCalendarMissionAsync(mission, DateTimeOffset.Now);
+            var calendarRecovery = "";
+            await Step("the rest of today's calendar plan", async () => calendarRecovery = await ReconcileCompletedCalendarMissionAsync(mission, DateTimeOffset.Now));
             GuardianResponse =
                 $"Mission completed: {mission.Title}." +
-                (string.IsNullOrWhiteSpace(calendarRecovery) ? string.Empty : $" {calendarRecovery}");
+                (string.IsNullOrWhiteSpace(calendarRecovery) ? string.Empty : $" {calendarRecovery}") +
+                (skipped.Count == 0 ? string.Empty : $" I couldn't update {string.Join(" or ", skipped)} just now (a service was slow); nothing else is affected.");
 
             ChatHistory.Add(
                 new()
@@ -611,20 +632,22 @@ public partial class MainViewModel
 
             if (mission.ProjectId is not null)
             {
-                await OfferProjectCompletionAsync(
-                    mission.ProjectId.Value);
+                await Step("the project", () => OfferProjectCompletionAsync(
+                    mission.ProjectId.Value));
             }
 
-            await _workspaceCoordinator.RefreshAsync();
-            await RefreshCalendarAwareObjectiveAsync();
+            await Step("the dashboard", () => _workspaceCoordinator.RefreshAsync());
+            await Step("the next calendar objective", () => RefreshCalendarAwareObjectiveAsync());
             _ = SpeakGuardianAsync(
                 $"Mission complete. {mission.Title}. {Workspace.Briefing.GuardianComment}");
-            await RefreshAnalyticsAsync();
+            await Step("the analytics", () => RefreshAnalyticsAsync());
         }
         catch (Exception ex)
         {
+            // Only saving the task itself can fail here now; keep the mission running so Done can be tried again.
+            if (MissionActive) _missionTimer.Start();
             MessageBox.Show(
-                ex.Message,
+                $"{ex.Message}\n\nThe mission is still running, so you can press Done again.",
                 "Mission Completion Error",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);

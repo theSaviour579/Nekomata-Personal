@@ -16,7 +16,7 @@ public sealed record HomeNextItem(string Time, string Title);
 public partial class MainViewModel
 {
     private static readonly Color CorePurple = Color.FromRgb(0x9C, 0x85, 0xFF);
-    private static readonly Color CoreCyan = Color.FromRgb(0x42, 0xD9, 0xFF);
+    private static readonly Color CoreCyan = Color.FromRgb(0x38, 0xD3, 0xE6);
 
     [ObservableProperty] private string homeCoreLabel = "GUARDIAN";
     [ObservableProperty] private string homeCoreBig = "--:--";
@@ -36,12 +36,15 @@ public partial class MainViewModel
 
     public ObservableCollection<HomeTimelineItem> HomeCoreItems { get; } = [];
     public ObservableCollection<HomeNextItem> HomeNext { get; } = [];
+    /// <summary>How much of today is still unbooked, shown beside the NEXT heading ("2H 16 UNBOOKED").</summary>
+    [ObservableProperty] private string homeUnbookedLabel = "";
 
     private void RefreshHomeCore(List<CalendarEvent> events, DateTimeOffset now, WorkingDaySettings settings)
     {
         HomeInFocus = _homeNowKind == "mission";
         HomeCoreShowNow = _homeNowKind != "evening";
         HomeCoreProgress = HasHomeNowProgress ? HomeNowProgress / 100 : 0;
+        (DateTime From, DateTime Until)? freeWindow = null;
         switch (_homeNowKind)
         {
             case "mission":
@@ -73,12 +76,13 @@ public partial class MainViewModel
                 HomeCoreLabel = "GUARDIAN · FREE TIME";
                 HomeCoreBig = freeUntil.ToString("HH:mm");
                 HomeCoreSub = $"FREE UNTIL · {(HomeOnPlan ? "ON PLAN" : "OFF PLAN")}";
-                HomeCoreAccent = CorePurple;
+                HomeCoreAccent = CoreAmber;
+                freeWindow = (now.LocalDateTime, freeUntil);
                 HomeCoreProgress = 0;
                 break;
         }
 
-        // The ring: today, or tomorrow in the evening.
+        // The ring: today, or tomorrow in the evening. Free time now shows amber on the ring, from now to the next thing.
         HomeCoreItems.Clear();
         if (_homeNowKind == "evening")
         {
@@ -102,10 +106,12 @@ public partial class MainViewModel
             HomeCoreDayStart = HomeDayStart;
             HomeCoreDayEnd = HomeDayEnd;
             foreach (var item in HomeTimeline) HomeCoreItems.Add(item);
+            if (freeWindow is { } free && free.Until > free.From) HomeCoreItems.Add(new HomeTimelineItem("Free", free.From, free.Until, "free"));
         }
 
         // Next up, and how much of the day is still unbooked.
         HomeNext.Clear();
+        HomeUnbookedLabel = "";
         if (_homeNowKind != "evening")
         {
             foreach (var e in events.Where(e => e.Start > now).OrderBy(e => e.Start).Take(3))
@@ -123,7 +129,7 @@ public partial class MainViewModel
                     if (f > s) { busy += (f - s).TotalMinutes; cursor = f; }
                 }
                 var free = Math.Max(0, (dayEnd - from).TotalMinutes - busy);
-                HomeNext.Add(new HomeNextItem($"{(int)free / 60} h {(int)free % 60:00}", "Unbooked time left today"));
+                HomeUnbookedLabel = $"{(int)free / 60}H {(int)free % 60:00} UNBOOKED";
             }
         }
     }
