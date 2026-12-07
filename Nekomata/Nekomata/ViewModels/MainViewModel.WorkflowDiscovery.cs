@@ -35,18 +35,18 @@ public partial class MainViewModel
     /// <summary>Commands that can be replayed as a protocol step and carry no personal content.</summary>
     private static readonly HashSet<string> ReplayableIntents = new(StringComparer.Ordinal)
     {
-        "Desktop", "OpenEntity", "OpenStartupPages", "DeskReport", "BriefMe", "WhereWereWe", "WhatDidIMiss", "PlanStatus", "WeekAhead",
-        "Music", "ServiceHealth", "TeamsCatchUp", "ReadImportantEmails", "AnythingToWorry", "Handoff", "DeskForecast", "StarterAudit",
-        "TriageBatch", "BalanceTeam", "StaleTickets", "PromisesToday", "ShowNeglect", "WhatsDue", "Scorecard", "Detective",
+        "Desktop", "OpenEntity", "OpenStartupPages", "BriefMe", "WhereWereWe", "WhatDidIMiss", "PlanStatus", "WeekAhead",
+        "Music", "TeamsCatchUp", "ReadImportantEmails", "AnythingToWorry", "Handoff", "StarterAudit",
+        "PromisesToday", "ShowNeglect", "WhatsDue", "Scorecard", "Detective",
     };
 
     private void RecordCommandForDiscovery(GuardianCommandMatch match, string input)
     {
-        if (!FeatureOn("workflow-discovery") || _protocolRunning || s_webCapture is not null) return;
+        if (!FeatureOn("workflow-discovery") || _protocolRunning) return;
         if (!ReplayableIntents.Contains(match.Intent.ToString())) return;
         if (match.Intent == GuardianCommandIntent.Desktop && match.Argument is "open-recent" or "open-folder" or "recent") return; // about one file
         if (match.Intent == GuardianCommandIntent.Detective && match.Argument is not ("unusual" or "today")) return;
-        if (input.Any(char.IsDigit) && match.Intent != GuardianCommandIntent.Desktop) return;                                 // ticket numbers etc.
+        if (input.Any(char.IsDigit) && match.Intent != GuardianCommandIntent.Desktop) return;                                 // reference numbers etc.
         CommandHistory.Add(new CommandHistoryEntry { At = DateTimeOffset.Now, Command = WorkflowDiscovery.Normalise(input) });
         CommandHistory.RemoveAll(e => e.At < DateTimeOffset.Now - WorkflowDiscovery.LookBack);
         SaveJson(CommandHistoryPath, CommandHistory);
