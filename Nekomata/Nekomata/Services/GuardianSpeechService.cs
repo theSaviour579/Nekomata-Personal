@@ -48,10 +48,35 @@ public sealed class GuardianSpeechService : IDisposable
     }
 
     public bool LocalVoiceAvailable { get; }
+
+    /// <summary>An audio output device exists to play on. At sign-in Windows audio can come up after Nekomata does.</summary>
+    public static bool AudioOutputAvailable
+    {
+        get
+        {
+            try { return WaveOut.DeviceCount > 0; }
+            catch { return false; }
+        }
+    }
     public bool NeuralVoiceAvailable => !string.IsNullOrWhiteSpace(_openAiApiKey);
     public bool IsAvailable => NeuralVoiceAvailable || LocalVoiceAvailable || _kokoro.Ready;
     /// <summary>The local Kokoro voice's state, for "which voice are you using?" and the AI report.</summary>
     public string KokoroStatus => _kokoro.Status;
+
+    /// <summary>The local voice itself: which voice or blend, the speaking rate and the JARVIS finish.</summary>
+    public KokoroVoiceEngine Kokoro => _kokoro;
+
+    /// <summary>Plays one sample line in a given voice and finish, without changing Guardian's voice.</summary>
+    public async Task<bool> SpeakSampleAsync(string text, IReadOnlyList<(string Voice, float Weight)> blend, Nekomata.Core.Guardian.Voice.VoiceFinish.Settings finish)
+    {
+        if (!await _kokoro.WaitReadyAsync(TimeSpan.FromSeconds(60))) return false;
+        var voice = _kokoro.ResolveVoice(blend);
+        if (voice is null) return false;
+        var audio = await _kokoro.SynthesizeAsync(text, voice, finish);
+        if (audio is null) return false;
+        await PlayWaveAsync(audio);
+        return true;
+    }
     public bool Enabled { get; set; } = true;
 
     // True while neural audio is actually coming out of the speakers (not while a chunk is being fetched).
@@ -81,6 +106,12 @@ public sealed class GuardianSpeechService : IDisposable
             if (!Enabled || _disposed)
                 return;
 
+            if (!AudioOutputAvailable)
+            {
+                LastVoiceProblem = $"{DateTime.Now:HH:mm} no audio output device; the line was shown only";
+                return;
+            }
+
             _lastSpokenText = spokenText;
             _lastSpokenAt = DateTime.UtcNow;
 
@@ -96,6 +127,12 @@ public sealed class GuardianSpeechService : IDisposable
                     return (wav, wav is null);
                 });
                 if (local != NeuralOutcome.HardFailure) return;
+            }
+            // Still loading after the wait: say nothing rather than let a stand-in voice speak (the words are on screen).
+            if (!_kokoro.Failed && !_kokoro.Ready)
+            {
+                LastVoiceProblem = $"{DateTime.Now:HH:mm} Kokoro still {_kokoro.Status}; the line was shown only";
+                return;
             }
             // The OpenAI voice is only a stand-in if Kokoro can't run at all on this PC; if Kokoro fails on one line, the
             // Windows voice says it instead. AI-use policy: the cloud voice hears the exact words, so a line that names
@@ -350,4 +387,4 @@ public sealed class GuardianSpeechService : IDisposable
         _httpClient.Dispose();
         _speechGate.Dispose();
     }
-}
+}

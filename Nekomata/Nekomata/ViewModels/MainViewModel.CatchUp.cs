@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Nekomata.Core.Guardian;
+using Nekomata.Core.Guardian.Commands;
 using Nekomata.Core.Integrations;
 using Nekomata.Models.Planning;
 using Nekomata.Integrations.MicrosoftGraph.Mail;
@@ -40,7 +41,49 @@ public partial class MainViewModel
         _ = WhatDidIMissAsync(ended.Start, onDemand: false, label: CleanCalendarObjectiveTitle(ended.Subject));
     }
 
-    private async Task WhatDidIMissAsync(DateTimeOffset? from = null, bool onDemand = true, string label = "")
+    /// <summary>"Where were we?": the thread he was on (see <see cref="WhereWereWe"/>), then the usual catch-up.</summary>
+    private async Task WhereWereWeAsync()
+    {
+        var leftOff = await SafeAsync(BuildWhereWereWeAsync, (IReadOnlyList<string>)Array.Empty<string>());
+        await WhatDidIMissAsync(leftOff: leftOff);
+    }
+
+    private async Task<IReadOnlyList<string>> BuildWhereWereWeAsync()
+    {
+        WhereWereWe.LastMission? last = null;
+        if (!MissionActive)
+        {
+            var dayStart = new DateTimeOffset(DateTime.Today);
+            var events = await _services.GetRequiredService<Nekomata.Data.Repositories.IWorkdayEventRepository>()
+                .GetBetweenAsync(dayStart, DateTimeOffset.Now.AddMinutes(1), 500);
+            last = events.Where(e => e.EventType is "ObjectiveCompleted" or "ObjectiveDeferred")
+                .OrderByDescending(e => e.OccurredAt)
+                .Select(e => WhereWereWe.FromNarrative(e.Narrative, e.EventType == "ObjectiveDeferred" ? "Deferred" : "Successful", e.OccurredAt.LocalDateTime))
+                .FirstOrDefault(x => x is not null);
+        }
+        // The last thing he asked today, skipping this question itself and the catch-up commands.
+        var turns = ChatHistory.Where(t => t.CreatedAt.Date == DateTime.Today).ToList();
+        var askIndex = turns.FindLastIndex(t => t.IsUser && GuardianCommandParser.Parse(t.Content).Intent is not
+            (GuardianCommandIntent.WhereWereWe or GuardianCommandIntent.WhatDidIMiss));
+        var asked = askIndex >= 0 ? turns[askIndex] : null;
+        var answer = asked is null ? null : turns.Skip(askIndex + 1).FirstOrDefault(t => !t.IsUser)?.Content;
+        var next = HomeNext.FirstOrDefault();
+        var nowKind = HomeNowLabel.Contains('·') ? HomeNowLabel[(HomeNowLabel.IndexOf('·') + 1)..] : "";
+        return WhereWereWe.Lines(new(
+            ActiveMission: MissionActive ? Workspace.CurrentMission?.Title : null,
+            ActiveElapsed: MissionActive ? GetCurrentMissionElapsed() : TimeSpan.Zero,
+            ActivePaused: MissionPaused,
+            Last: last,
+            LastAsked: asked?.Content,
+            LastAskedAt: asked?.CreatedAt,
+            LastAnswer: answer,
+            NowTitle: HomeNowTitle,
+            NowKind: nowKind,
+            NextTime: next?.Time,
+            NextTitle: next?.Title));
+    }
+
+    private async Task WhatDidIMissAsync(DateTimeOffset? from = null, bool onDemand = true, string label = "", IReadOnlyList<string>? leftOff = null, string leftOffTitle = "WHERE YOU LEFT OFF")
     {
         if (_catchingUp) return;
         _catchingUp = true;
@@ -79,21 +122,33 @@ public partial class MainViewModel
             // A label starting "the " is a break ("the weekend", "the bank holiday"), not a meeting.
             var isBreak = label.StartsWith("the ", StringComparison.OrdinalIgnoreCase);
             var period = isBreak ? $"over {label}" : label.Length > 0 ? $"while you were in {label}" : $"since {since.LocalDateTime:HH:mm}";
+            leftOff ??= Array.Empty<string>();
             if (!anything)
             {
-                if (onDemand || isBreak) await RespondAndSpeakAsync($"Nothing's come in {period} that needs you.");
+                if (leftOff.Count > 0)
+                {
+                    ShowPaletteResponse(leftOffTitle + "\n" + string.Join("\n", leftOff.Select(l => $"• {l}")) + $"\n\nNothing's come in {period} that needs you.");
+                    await SpeakGuardianAsync($"{leftOff[0]} Nothing's come in {period} that needs you.");
+                }
+                else if (onDemand || isBreak) await RespondAndSpeakAsync($"Nothing's come in {period} that needs you.");
                 return;
             }
             if (!onDemand && !isBreak && !worthSpeaking) return;
 
             // On screen: everything.
-            var sb = new StringBuilder($"CATCH-UP · {period.ToUpperInvariant()}\n");
+            var sb = new StringBuilder(leftOff.Count > 0 ? "" : $"CATCH-UP · {period.ToUpperInvariant()}\n");
             void Section(string title, IEnumerable<string> lines)
             {
                 var list = lines.ToList();
                 if (list.Count == 0) return;
                 sb.Append('\n').AppendLine(title);
                 foreach (var line in list) sb.AppendLine($"• {line}");
+            }
+            if (leftOff.Count > 0)
+            {
+                sb.AppendLine(leftOffTitle);
+                foreach (var line in leftOff) sb.AppendLine($"• {line}");
+                sb.Append('\n').AppendLine($"SINCE THEN · {period.ToUpperInvariant()}");
             }
             Section("MANAGERS ON TEAMS", teamsManagers.Select(u => $"{TeamsWhen(u.At)} · {u.Summary}"));
             Section("NEEDS YOU", needs.Take(8).Select(x => x.Title));
@@ -108,7 +163,9 @@ public partial class MainViewModel
             else GuardianResponse = text;
 
             // Spoken: the top few.
-            var said = new List<string> { isBreak ? $"Over {label}:" : label.Length > 0 ? $"While you were in {label}:" : $"Since {since.LocalDateTime:HH:mm}:" };
+            var said = new List<string>();
+            if (leftOff.Count > 0) said.Add(leftOff[0]);
+            said.Add(isBreak ? $"Over {label}:" : label.Length > 0 ? $"While you were in {label}:" : $"Since {since.LocalDateTime:HH:mm}:");
             if (teamsManagers.Count > 0) said.Add($"{TeamsSignals.FirstName(teamsManagers[0].Sender)} messaged you. {SpokenTeamsSummary(teamsManagers[0])}");
             if (urgentNeeds.Count > 0) said.Add($"{SpokenTitle(urgentNeeds[0].Title)}.");
             var waiting = teamsAsks.Select(u => TeamsSignals.FirstName(u.Sender))

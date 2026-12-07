@@ -1,4 +1,4 @@
-﻿using Nekomata.AI.Models.Actions;
+using Nekomata.AI.Models.Actions;
 using Nekomata.Data.Repositories;
 
 namespace Nekomata.Core.Guardian.Changes;
@@ -47,6 +47,15 @@ public class GuardianProjectChangeHandler
                 project.Priority =
                     change.NewValue;
 
+                break;
+
+            case "Status":
+                project.Status = GuardianProjectChangeValidator.Statuses
+                    .First(s => s.Equals(change.NewValue.Trim(), StringComparison.OrdinalIgnoreCase));
+                break;
+
+            case "NextAction":
+                project.NextAction = change.NewValue.Trim();
                 break;
 
             default:

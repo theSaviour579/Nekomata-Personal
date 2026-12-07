@@ -136,6 +136,37 @@ public sealed class CalendarService : ICalendarService
         return CalendarMapper.Map(created)
             ?? throw new InvalidOperationException("Microsoft Graph returned an event with invalid dates.");
     }
+    public async Task<CalendarEvent> CreatePrivateEntryAsync(PrivateCalendarEntry entry, CancellationToken cancellationToken = default)
+    {
+        if (entry.End <= entry.Start) throw new ArgumentException("A calendar entry must end after it starts.", nameof(entry));
+        var showAs = entry.ShowAs.ToLowerInvariant() is "free" or "tentative" or "busy" or "oof" ? entry.ShowAs.ToLowerInvariant() : "busy";
+        var token = await _authentication.GetTokenAsync(cancellationToken);
+        var transactionBytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(entry.Marker));
+        var format = entry.IsAllDay ? "yyyy-MM-ddT00:00:00" : "yyyy-MM-ddTHH:mm:ss";
+        var payload = new
+        {
+            subject = entry.Title,
+            body = new { contentType = "text", content = entry.Body },
+            start = new { dateTime = entry.Start.ToString(format, System.Globalization.CultureInfo.InvariantCulture), timeZone = TimeZoneInfo.Local.Id },
+            end = new { dateTime = entry.End.ToString(format, System.Globalization.CultureInfo.InvariantCulture), timeZone = TimeZoneInfo.Local.Id },
+            isAllDay = entry.IsAllDay,
+            showAs,
+            sensitivity = "private",
+            isReminderOn = false,
+            categories = new[] { "Nekomata" },
+            transactionId = new Guid(transactionBytes[..16]).ToString()
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{_user}/events") { Content = JsonContent.Create(payload) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.AccessToken);
+        request.Headers.Add("Prefer", $"outlook.timezone=\"{TimeZoneInfo.Local.Id}\"");
+        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        await GraphResponseDiagnostics.EnsureSuccessAsync(response, cancellationToken);
+        var created = await response.Content.ReadFromJsonAsync<GraphCalendarEvent>(cancellationToken: cancellationToken)
+            ?? throw new InvalidOperationException("Microsoft Graph returned an empty event response.");
+        return CalendarMapper.Map(created)
+            ?? throw new InvalidOperationException("Microsoft Graph returned an event with invalid dates.");
+    }
+
     public async Task<CalendarEvent> MoveFocusEventAsync(
         string eventId,
         DateTimeOffset start,

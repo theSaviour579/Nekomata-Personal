@@ -14,15 +14,19 @@ public static class Protocols
     public static readonly IReadOnlyList<Protocol> BuiltIn =
     [
         new("morning", "Systems check, the morning brief, and anything that needs you",
-            ["systems check", "morning brief", "anything I need to worry about"], ["start of day", "good morning", "wake up", "daybreak"]),
-        new("end of day", "Wrap up the day, today's promises, and anything still needing you",
-            ["wrap up my day", "what did I promise people today", "anything I need to worry about"], ["evening", "close down", "shutdown", "shut down", "home time"]),
+            ["systems check", "morning brief", "anything I need to worry about"], ["start of day", "good morning", "wake up", "daybreak", "start work"]),
+        new("end of day", "Wrap up the day, today's promises, tomorrow's hand-off, and anything still needing you",
+            ["wrap up my day", "what did I promise people today", "hand off", "anything I need to worry about"], ["evening", "close down", "shutdown", "shut down", "home time", "finishing"]),
+        new("meeting", "The brief for your next meeting; Guardian holds routine interruptions while it's on",
+            ["brief me"], ["going into a meeting", "meeting mode"]),
+        new("back", "Where you left off, and what came in while you were away",
+            ["where were we"], ["i'm back", "back at my desk"]),
         new("monday", "The week ahead: what's due and the scorecard",
             ["what's due", "how is guardian doing"], ["week ahead", "start of week"]),
         new("friday", "Week in review, the scorecard, and anything to clear before the weekend",
             ["week in review", "how is guardian doing", "anything I need to worry about"], ["end of week", "weekend"]),
-        new("focus", "Focus music on and quiet for an hour: unprompted lines wait, urgent ones still get through",
-            ["play focus music", "quiet for an hour"], ["deep work", "heads down", "concentration"]),
+        new("focus", "Focus music on (unless something's already playing) and quiet for an hour: unprompted lines wait, urgent ones still get through",
+            ["focus music if nothing's playing", "quiet for an hour"], ["deep work", "heads down", "concentration"]),
     ];
 
     public static Protocol? Find(string name, IEnumerable<Protocol> custom)

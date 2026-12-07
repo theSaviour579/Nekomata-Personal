@@ -8,10 +8,48 @@ namespace Nekomata.Data.Local;
 
 public sealed class LocalTaskRepository(LocalWorkspaceStore store) : ITaskRepository
 {
-    public Task<List<NekomataTask>> GetOpenTasksAsync() => store.ReadAsync(data => data.Tasks.Where(task => task.Status.Equals("Open", StringComparison.OrdinalIgnoreCase)).OrderByDescending(task => task.PriorityScore).ThenBy(task => task.DueAt).ThenBy(task => task.Id).ToList());
-    public Task<NekomataTask?> GetByIdAsync(long id) => store.ReadAsync(data => data.Tasks.FirstOrDefault(task => task.Id == id));
-    public Task<long> SaveAsync(NekomataTask task) => store.UpdateAsync(data => { if (task.Id == 0) { task.Id = data.Tasks.Select(item => item.Id).DefaultIfEmpty().Max() + 1; data.Tasks.Add(task); } else { var index = data.Tasks.FindIndex(item => item.Id == task.Id); if (index >= 0) data.Tasks[index] = task; else data.Tasks.Add(task); } return task.Id; });
-    public async Task DeleteAsync(long id) => await store.UpdateAsync(data => data.Tasks.RemoveAll(task => task.Id == id));
+    public Task<List<NekomataTask>> GetOpenTasksAsync() => store.ReadAsync(data => Hydrate(data, data.Tasks.Where(task => task.Status.Equals("Open", StringComparison.OrdinalIgnoreCase)).OrderByDescending(task => task.PriorityScore).ThenBy(task => task.DueAt).ThenBy(task => task.Id)).ToList());
+    public Task<List<NekomataTask>> GetAllAsync() => store.ReadAsync(data => Hydrate(data, data.Tasks.OrderByDescending(task => task.PriorityScore).ThenBy(task => task.DueAt).ThenBy(task => task.Id)).ToList());
+    public Task<NekomataTask?> GetByIdAsync(long id) => store.ReadAsync(data => Hydrate(data, data.Tasks.Where(task => task.Id == id)).FirstOrDefault());
+    public Task<long> SaveAsync(NekomataTask task) => store.UpdateAsync(data => { if (task.Id == 0) { task.Id = data.Tasks.Select(item => item.Id).DefaultIfEmpty().Max() + 1; data.Tasks.Add(task); } else { var index = data.Tasks.FindIndex(item => item.Id == task.Id); if (index >= 0) { task.Dependencies = data.Tasks[index].Dependencies; data.Tasks[index] = task; } else data.Tasks.Add(task); } return task.Id; });
+    public async Task DeleteAsync(long id) => await store.UpdateAsync(data =>
+    {
+        // A prerequisite can't disappear silently: the tasks waiting on it would quietly become ready.
+        var dependants = data.Tasks.Where(task => task.Id != id && task.Dependencies.Any(dep => dep.DependsOnTaskId == id)).Select(task => task.Title).ToList();
+        if (dependants.Count > 0)
+            throw new TaskDependencyException($"Other tasks depend on this one ({string.Join(", ", dependants.Take(3))}). Remove it from their prerequisites first.");
+        return data.Tasks.RemoveAll(task => task.Id == id);
+    });
+
+    public Task<IReadOnlyList<(long TaskId, long DependsOnTaskId)>> GetDependencyEdgesAsync() => store.ReadAsync(data =>
+        (IReadOnlyList<(long TaskId, long DependsOnTaskId)>)data.Tasks.SelectMany(task => task.Dependencies.Select(dep => (task.Id, dep.DependsOnTaskId))).Distinct().ToList());
+
+    public async Task SetDependenciesAsync(long taskId, IReadOnlyCollection<long> dependsOn) => await store.UpdateAsync(data =>
+    {
+        var task = data.Tasks.FirstOrDefault(item => item.Id == taskId) ?? throw new TaskDependencyException($"Task {taskId} no longer exists.");
+        var wanted = dependsOn.Distinct().ToList();
+        if (wanted.Contains(taskId)) throw new TaskDependencyException("A task can't depend on itself.");
+        var missing = wanted.Where(id => data.Tasks.All(item => item.Id != id)).ToList();
+        if (missing.Count > 0) throw new TaskDependencyException($"Prerequisite task{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)} no longer exist{(missing.Count == 1 ? "s" : "")}.");
+        task.Dependencies = wanted.Select(id => new TaskDependencyRef { TaskId = taskId, DependsOnTaskId = id }).ToList();
+        return true;
+    });
+
+    // Prerequisites carry the current title and status of the task they point at.
+    private static IEnumerable<NekomataTask> Hydrate(LocalWorkspaceData data, IEnumerable<NekomataTask> tasks)
+    {
+        foreach (var task in tasks)
+        {
+            foreach (var dep in task.Dependencies)
+            {
+                var target = data.Tasks.FirstOrDefault(item => item.Id == dep.DependsOnTaskId);
+                dep.TaskId = task.Id;
+                dep.Title = target?.Title ?? "(deleted task)";
+                dep.Status = target?.Status ?? "Completed";
+            }
+            yield return task;
+        }
+    }
     public async Task CompleteAsync(long taskId) => await store.UpdateAsync(data => SetStatus(data, taskId, "Completed", DateTime.Now));
     public async Task ReopenAsync(long taskId) => await store.UpdateAsync(data => SetStatus(data, taskId, "Open", null));
     public Task<int> CompleteOpenTasksForProjectAsync(long projectId) => store.UpdateAsync(data => { var tasks = data.Tasks.Where(task => task.ProjectId == projectId && task.Status.Equals("Open", StringComparison.OrdinalIgnoreCase)).ToList(); foreach (var task in tasks) { task.Status = "Completed"; task.CompletedAt = DateTime.Now; } return tasks.Count; });

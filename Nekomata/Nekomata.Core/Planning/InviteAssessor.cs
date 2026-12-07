@@ -57,7 +57,19 @@ public static class InviteAssessor
         if (outside) reasons.Add("It's outside your working day.");
         if (optional) reasons.Add("You're an optional attendee.");
         if (noAgenda) reasons.Add("There's no agenda.");
-        if (focus.Count > 0) reasons.Add("It lands on a focus block; I'll move the block if you accept.");
+        if (focus.Count > 0)
+        {
+            // Which of Guardian's own blocks would move, and where to: the first later free slot this week. Meetings never move.
+            var day = invite.Start.LocalDateTime.Date;
+            var windows = Enumerable.Range(0, 10).Select(i => day.AddDays(i))
+                .Where(d => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).Take(5)
+                .Select(d => new WorkingWindow(DateOnly.FromDateTime(d), new DateTimeOffset(d + dayStart, TimeZoneInfo.Local.GetUtcOffset(d + dayStart)),
+                    new DateTimeOffset(d + dayEnd, TimeZoneInfo.Local.GetUtcOffset(d + dayEnd)))).ToList();
+            var moves = WeeklyAllocationPlanner.MovableFor(invite.Start, invite.End, windows, calendar.Where(e => e.Id != invite.Id).ToList(), new WeeklyPlanOptions(), now);
+            reasons.Add("It lands on a focus block; I'll move the block if you accept: " + string.Join("; ", moves.Select(m => m.MoveTo is { } to
+                ? $"'{m.Title}' to {to.LocalDateTime:ddd HH:mm}"
+                : $"'{m.Title}' has no free slot left this week, so it would come out of the reactive reserve")) + ".");
+        }
 
         var who = FirstName(invite.Organiser);
         if (clashes.Count > 0 || outside)

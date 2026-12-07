@@ -5,7 +5,9 @@ using System.Xml.Linq;
 
 namespace Nekomata.Core.Documents;
 
-/// <summary>One paragraph: a Word style ("Title", "Subtitle", "Heading1", "Heading2", "Normal") and its text.</summary>
+/// <summary>One paragraph: a Word style ("Title", "Subtitle", "Heading1", "Heading2", "Normal") and its text. Style "Table"
+/// writes a table instead: one row per line, cells separated by tabs, the first row as the header and a row starting
+/// "Total" in bold. Figures (£, %, numbers) are right-aligned.</summary>
 public sealed record DocBlock(string Style, string Text, bool PageBreakBefore = false);
 
 /// <summary>
@@ -32,6 +34,7 @@ public static class SimpleDocx
             var body = new StringBuilder();
             foreach (var block in blocks)
             {
+                if (block.Style == "Table") { AppendTable(body, block.Text); continue; }
                 body.Append("<w:p>");
                 if (block.Style != "Normal") body.Append($"<w:pPr><w:pStyle w:val=\"{block.Style}\"/></w:pPr>");
                 if (block.PageBreakBefore) body.Append("<w:r><w:br w:type=\"page\"/></w:r>");
@@ -97,6 +100,49 @@ public static class SimpleDocx
             if (canonical is not null) map[id] = canonical;
         }
         return map;
+    }
+
+    private const int TextWidth = 11906 - 2 * 1134;
+
+    private static void AppendTable(StringBuilder body, string text)
+    {
+        var rows = text.Replace("\r\n", "\n").Split('\n').Where(r => r.Length > 0).Select(r => r.Split('\t')).ToList();
+        if (rows.Count == 0) return;
+        var columns = rows.Max(r => r.Length);
+        // The first column (names) gets twice the room of the others.
+        var unit = TextWidth / (columns + 1);
+        int Width(int c) => c == 0 ? TextWidth - unit * (columns - 1) : unit;
+        body.Append("<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>")
+            .Append("<w:top w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"5B47C7\"/><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"5B47C7\"/>")
+            .Append("<w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"D9D4F0\"/></w:tblBorders>")
+            .Append("<w:tblCellMar><w:top w:w=\"40\" w:type=\"dxa\"/><w:left w:w=\"80\" w:type=\"dxa\"/><w:bottom w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"80\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid>");
+        for (var c = 0; c < columns; c++) body.Append($"<w:gridCol w:w=\"{Width(c)}\"/>");
+        body.Append("</w:tblGrid>");
+        for (var r = 0; r < rows.Count; r++)
+        {
+            var header = r == 0;
+            var bold = header || rows[r][0].StartsWith("Total", StringComparison.OrdinalIgnoreCase);
+            body.Append("<w:tr>");
+            if (header) body.Append("<w:trPr><w:tblHeader/></w:trPr>");
+            for (var c = 0; c < columns; c++)
+            {
+                var cell = c < rows[r].Length ? rows[r][c] : "";
+                body.Append($"<w:tc><w:tcPr><w:tcW w:w=\"{Width(c)}\" w:type=\"dxa\"/>");
+                if (header) body.Append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"EEEAFB\"/>");
+                body.Append("</w:tcPr><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/>");
+                if (c > 0 && IsFigure(cell)) body.Append("<w:jc w:val=\"right\"/>");
+                body.Append("</w:pPr><w:r><w:rPr>").Append(bold ? "<w:b/>" : "").Append("<w:sz w:val=\"18\"/></w:rPr>")
+                    .Append($"<w:t xml:space=\"preserve\">{SecurityElement.Escape(cell)}</w:t></w:r></w:p></w:tc>");
+            }
+            body.Append("</w:tr>");
+        }
+        body.Append("</w:tbl>");
+    }
+
+    private static bool IsFigure(string cell)
+    {
+        var t = cell.Trim();
+        return t.Length > 0 && (t == "—" || t.All(ch => char.IsDigit(ch) || "£$€+-−.,%() ".Contains(ch)));
     }
 
     private static void Add(ZipArchive zip, string path, string content)

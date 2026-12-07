@@ -10,7 +10,13 @@ using Nekomata.Models.Planning;
 namespace Nekomata.UI.ViewModels;
 
 public sealed record HomeDayItem(string Day, string Date, double MeetingWidth, double FocusWidth, double FreeWidth,
-    string Hours, string Detail, bool IsToday);
+    string Hours, string Detail, bool IsToday, DateTime On = default, string Short = "")
+{
+    // The week-ahead columns: 40 units tall, filled from the bottom with meetings then focus (the widths are out of 180).
+    public double MeetingHeight => MeetingWidth / 180 * 40;
+    public double FocusHeight => FocusWidth / 180 * 40;
+    public string ShortDay => On == default ? Day.ToUpperInvariant() : On.ToString("ddd d").ToUpperInvariant();
+}
 
 /// <summary>The home page's status colours.</summary>
 internal static class HomePalette

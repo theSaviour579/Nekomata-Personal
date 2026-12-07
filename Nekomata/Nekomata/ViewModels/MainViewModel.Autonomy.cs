@@ -4,6 +4,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Nekomata.Core.Guardian.Autonomy;
+using Nekomata.Core.Guardian.Desktop;
 using Nekomata.Integrations.MicrosoftGraph.Meetings;
 
 namespace Nekomata.UI.ViewModels;
@@ -71,10 +72,28 @@ public partial class MainViewModel
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Autonomy settings not saved: {ex.Message}"); }
     }
 
-    private void SetPendingAutonomyAction(string description, Func<Task> apply) =>
+    private void SetPendingAutonomyAction(string description, Func<Task> apply, string? why = null, string? ifIgnored = null,
+        [System.Runtime.CompilerServices.CallerMemberName] string kind = "")
+    {
+        if (!PrepareDecisionCard(description, kind, why, ifIgnored)) return;
         _pendingAutonomy = (description, apply, DateTimeOffset.Now + PendingAutonomyLifetime);
+        _pendingProposedAt = DateTimeOffset.Now;
+        ShowDecisionCard(description);
+    }
 
-    private async Task ConfirmPendingAutonomyAsync(string input)
+    private DateTimeOffset _pendingProposedAt = DateTimeOffset.MinValue;
+    /// <summary>When a Guardian proposal (approved with its own Apply button) was last put on screen.</summary>
+    private DateTimeOffset _guardianProposalShownAt = DateTimeOffset.MinValue;
+
+    partial void OnPendingGuardianActionChanged(Nekomata.AI.Models.Actions.GuardianActionResponse? value)
+    {
+        if (value is not null) _guardianProposalShownAt = DateTimeOffset.Now;
+    }
+    /// <summary>When a web "do it" was sent (set while it runs), so it can only approve what was waiting then.</summary>
+    private DateTimeOffset? _remoteConfirmSentAt;
+
+    /// <param name="expected">From a decision card's button: the exact proposal that card showed.</param>
+    private async Task ConfirmPendingAutonomyAsync(string input, object? expected = null)
     {
         if (_pendingAutonomy is not { } pending || pending.Expires < DateTimeOffset.Now)
         {
@@ -83,7 +102,28 @@ public partial class MainViewModel
             await FallBackToGuardianAsync(input);
             return;
         }
+        // A Guardian proposal (the weekly plan, a simulated plan) shown after this was proposed is what's in front of the user:
+        // a bare "do it" must not run the older one. The card's own button still approves exactly the card's proposal.
+        if (expected is null && CommandSafety.NewerProposalOnScreen(_pendingProposedAt, PendingGuardianAction is not null, _guardianProposalShownAt))
+        {
+            await RespondAndSpeakAsync($"Not done. Two things are waiting: the proposal on screen, which its Apply button approves, and \"{pending.Description}\". " +
+                                       "Use the card's \"Yes, do it\" if you meant that one.");
+            ShowDecisionCard(pending.Description);
+            return;
+        }
+        // "Do it" never approves a different action from the one the user saw: a card approves only its own proposal, and a
+        // typed/spoken/web "do it" only one that was already waiting when he said it.
+        var seen = expected is not null
+            ? Equals(expected, pending)
+            : CommandSafety.ConfirmsWhatWasSeen(_pendingProposedAt, _remoteConfirmSentAt ?? DateTimeOffset.Now, remote: _remoteConfirmSentAt is not null);
+        if (!seen)
+        {
+            await RespondAndSpeakAsync($"Not done. What's waiting has just changed to: {pending.Description}. Check it, then confirm if you want that.");
+            ShowDecisionCard(pending.Description);
+            return;
+        }
         _pendingAutonomy = null;
+        CloseDecisionCard();
         // The evidence for "did confirmed actions work?" (the scorecard).
         try
         {

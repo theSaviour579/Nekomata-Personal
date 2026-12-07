@@ -24,7 +24,9 @@ public partial class MainViewModel
     private static string AutopilotProfilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "autopilot-profile.json");
 
-    private TimeSpan NudgeAfter => TimeSpan.FromMinutes(Math.Clamp(_autopilotProfile.NudgeAfterMinutes, 5, 30));
+    // The focus reminder delay: the setting when the user has set one, otherwise the learned value (which starts at 10).
+    private TimeSpan NudgeAfter => TimeSpan.FromMinutes(Math.Clamp(
+        Prefs.FocusReminderMinutes > 0 ? Prefs.FocusReminderMinutes : _autopilotProfile.NudgeAfterMinutes, 5, 30));
 
     private void InitialiseLearning()
     {

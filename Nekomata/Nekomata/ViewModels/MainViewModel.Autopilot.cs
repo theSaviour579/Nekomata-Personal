@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Nekomata.AI.Models.Actions;
 using Nekomata.Core.Guardian.Autonomy;
 using Nekomata.Core.Guardian.Autopilot;
+using Nekomata.Core.Planning;
 using Nekomata.Integrations.MicrosoftGraph.Calendar;
 using Nekomata.Integrations.MicrosoftGraph.Models;
 using Nekomata.Models.Planning;
@@ -81,7 +82,14 @@ public partial class MainViewModel
             SampleBlock(running, now);
             UpdatePlanHud(running, now);
             await NudgeIfOffPlanAsync(running, now);
+            await TickOffEndedLocationBlocksAsync(now);
             await RunSelfTuningIfDueAsync();
+            await MaybeWeekAheadAsync(now);
+            await MaybeOfferLeaveHandoverAsync(now);
+            await MaybeWelcomeBackFromLeaveAsync(now);
+            MaybePromptSiteNote(now);
+            await MaybeEscalationRadarAsync(now);
+            MaybeSuggestWorkflow(now);
             var missed = _autonomy.IsOn(AutonomyAction.RescheduleMissedBlocks) ? FindMissedBlocks(now) : new HashSet<string>(StringComparer.Ordinal);
             if (missed.Count > 0 || now - _autopilotLastReplan < TimeSpan.FromSeconds(70))
                 await ReplanAsync(now, missed, new HashSet<string>(), announceIfNothing: null);
@@ -141,6 +149,13 @@ public partial class MainViewModel
 
     private void UpdatePlanHud(CalendarEvent? running, DateTimeOffset now)
     {
+        if (running is not null && LocationBlocks.IsLocation(running.Subject))
+        {
+            HudOffPlan = false;
+            HudPlanText = $"Away · {CleanCalendarObjectiveTitle(running.Subject)} until {running.End.LocalDateTime:HH:mm}";
+            HasHudPlan = true;
+            return;
+        }
         if (running is not null)
         {
             var on = IsWorkingOnCalendarEvent(running);
@@ -162,17 +177,128 @@ public partial class MainViewModel
     private async Task NudgeIfOffPlanAsync(CalendarEvent? running, DateTimeOffset now)
     {
         if (!_autonomy.IsOn(AutonomyAction.OffPlanNudges)) return;
-        if (running is null || _autopilotNudged.Contains(running.Id) || _awaySince is not null || InMeeting(now)) return;
-        if (now - running.Start < NudgeAfter || running.End - now < TimeSpan.FromMinutes(10)) return;
-        if (IsWorkingOnCalendarEvent(running)) return;
+        if (running is null || _autopilotNudged.Contains(running.Id)) return;
+        if (LocationBlocks.IsLocation(running.Subject)) return; // he's somewhere, not off plan
+        var block = AsFocusBlock(running);
+        var focusing = IsWorkingOnCalendarEvent(running);
+        if (!FocusAccountabilityService.ShouldRemind(block, now, NudgeAfter, focusing, InMeeting(now), _awaySince is not null)) return;
         _autopilotNudged.Add(running.Id);
-        LogAutopilot(AutopilotLogKind.Nudged, running.Id);
 
-        var title = CleanCalendarObjectiveTitle(running.Subject);
-        var minutes = (int)(now - running.Start).TotalMinutes;
-        Think($"You've drifted from the {title} block, {minutes} minutes in");
-        var other = MissionActive && Workspace.CurrentMission is { } m ? $" You're on {m.Title} instead." : "";
-        await SpeakGuardianAsync($"You're {minutes} minutes into the {SpokenTitle(title)} block.{other} Say start it, or push it and I'll move it later.");
+        // Recorded before it's raised, so the reminder is given once per block even across a restart.
+        var task = block.TaskId is long id ? Workspace.Tasks.FirstOrDefault(t => t.Id == id) : null;
+        var other = MissionActive && Workspace.CurrentMission is { } m ? m.Title : null;
+        var reminder = await _services.GetRequiredService<FocusAccountabilityService>().RemindIfDueAsync(
+            block, task, Workspace.RankedMissionCandidates, now, NudgeAfter, focusing, InMeeting(now), _awaySince is not null, other);
+        if (reminder is null) return;
+        LogAutopilot(AutopilotLogKind.Nudged, running.Id);
+        Think($"The {block.Title} block hasn't started");
+        // Needs-you routing applies the interruption rules (focus, meetings, quiet sources); it goes when the block ends.
+        RaiseAttention($"focus:{running.Id}", "FOCUS", "Info", $"{block.Title} hasn't started", reminder.Message, "focus_block", running.Id,
+            expiresAt: running.End);
+        await SpeakGuardianAsync(WithPersonality(reminder.Message));
+    }
+
+    private FocusBlock AsFocusBlock(CalendarEvent e) =>
+        new(e.Id, CleanCalendarObjectiveTitle(e.Subject), e.Start, e.End, ResolveCalendarTaskId(e));
+
+    /// <summary>The block a reminder answer is about: the one running, or one that ended in the last half hour.</summary>
+    private CalendarEvent? AccountableBlock(DateTimeOffset now) => RunningGuardianBlock(now) ?? _autopilotToday
+        .Where(e => e.IsNekomataManaged && !e.IsAllDay && e.End <= now && now - e.End <= TimeSpan.FromMinutes(30))
+        .OrderByDescending(e => e.End).FirstOrDefault();
+
+    /// <summary>"It's blocked by…", "I was interrupted by…", "defer it till Monday because…".</summary>
+    private async Task FocusResponseAsync(string kind, string reason, string input)
+    {
+        var now = DateTimeOffset.Now;
+        _autopilotToday = await LoadAutopilotDayAsync(now);
+        var running = AccountableBlock(now);
+        if (running is null) { ShowPaletteResponse("There's no Guardian focus block now, or in the last half hour, for that to apply to."); return; }
+        var parsed = FocusResponseParser.Parse(input);
+        var day = parsed?.DayPhrase is { Length: > 0 } phrase ? Nekomata.Core.Guardian.Commands.ScheduleRequestParser.ResolveDay(phrase, DateTime.Today) : null;
+        if (parsed?.DayPhrase is { Length: > 0 } p && day is null) { ShowPaletteResponse($"Which day should it wait until? I didn't recognise \"{p}\"."); return; }
+        var block = AsFocusBlock(running);
+        var task = block.TaskId is long id ? await _services.GetRequiredService<Nekomata.Data.Repositories.ITaskRepository>().GetByIdAsync(id) : null;
+        try
+        {
+            var result = await _services.GetRequiredService<FocusAccountabilityService>().RespondAsync(
+                Enum.Parse<FocusResponseKind>(kind), block, task, reason, day, Workspace.RankedMissionCandidates, now);
+            if (result.Applied)
+            {
+                _autopilotNudged.Add(running.Id);
+                ResolveAttention($"focus:{running.Id}");
+                // Blocked or deferred work isn't Autopilot's to move about; an interrupted block still can be ("push it").
+                if (kind != nameof(FocusResponseKind.Interrupted)) { _autopilotMissedHandled.Add(running.Id); _autopilotHandsOff.Add(running.Id); }
+                if (task is not null) await _workspaceCoordinator.RefreshAsync();
+            }
+            ShowPaletteResponse(result.Message);
+        }
+        catch (Nekomata.Core.Workspace.WorkEditRejectedException rejected) { ShowPaletteResponse($"Nothing changed: {rejected.Message}"); }
+    }
+
+    private readonly HashSet<string> _locationTicked = new(StringComparer.Ordinal);
+
+    /// <summary>A location block that has ended is done: its task is completed and it's logged like a finished focus block.</summary>
+    private async Task TickOffEndedLocationBlocksAsync(DateTimeOffset now)
+    {
+        foreach (var block in _autopilotToday.Where(e => e.IsNekomataManaged && !e.IsAllDay && e.End <= now && LocationBlocks.IsLocation(e.Subject)).ToList())
+        {
+            if (!_locationTicked.Add(block.Id)) continue;
+            QueueSiteNote(block, now); // asked even if he already marked it done
+            try
+            {
+                var events = _services.GetRequiredService<Nekomata.Data.Repositories.IWorkdayEventRepository>();
+                if (await events.ExistsAsync("ObjectiveCompleted", block.Id)) continue; // already marked done
+                var title = CleanCalendarObjectiveTitle(block.Subject);
+                var taskId = ResolveCalendarTaskId(block);
+                if (taskId is long id)
+                {
+                    var tasks = _services.GetRequiredService<Nekomata.Data.Repositories.ITaskRepository>();
+                    var task = await tasks.GetByIdAsync(id);
+                    if (task is not null && !task.IsCompleted && !task.Completed) await tasks.CompleteAsync(id);
+                }
+                var minutes = (int)Math.Ceiling((block.End - block.Start).TotalMinutes);
+                await RecordWorkdayEventAsync(new Nekomata.Models.Guardian.WorkdayEvent
+                {
+                    EventType = "ObjectiveCompleted", Category = "Mission", Title = "Location block ended",
+                    Narrative = $"{title} completed in {minutes}m (where you were, ticked off when the block ended).",
+                    TaskId = taskId, ExternalId = block.Id, Outcome = "Successful", Significance = 60,
+                    OccurredAt = block.End
+                });
+                RecordDone($"Ticked off {title} when it ended.");
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Location tick-off failed safely: {ex.Message}"); }
+        }
+    }
+
+    /// <summary>"At the warehouse till 2": a Guardian block from now, the running focus block pushed out of the way.</summary>
+    private async Task AtLocationAsync(string text)
+    {
+        var now = DateTimeOffset.Now;
+        var at = LocationBlocks.ParseAt(text, now.LocalDateTime);
+        if (at is null) { ShowPaletteResponse("I didn't catch where or until when. Try \"at the dentist till 2\"."); return; }
+        var (title, until) = at.Value;
+        var start = new DateTimeOffset(now.LocalDateTime.Date.AddHours(now.Hour).AddMinutes(now.Minute / 5 * 5));
+        var end = new DateTimeOffset(until);
+        try
+        {
+            await _services.GetRequiredService<ICalendarService>().CreateFocusEventAsync(title, start, end, $"NEKOMATA:LOCATION:{start:yyyyMMddHHmm}");
+        }
+        catch (Exception ex)
+        {
+            ShowPaletteResponse($"I couldn't add {title} to your calendar: {ex.GetBaseException().Message}");
+            return;
+        }
+        _autopilotToday = await LoadAutopilotDayAsync(now);
+        _autopilotLastReplan = now;
+        var moved = 0;
+        var clash = _autopilotToday.Where(e => e.IsNekomataManaged && !e.IsAllDay && e.Start < end && e.End > now &&
+                                              !LocationBlocks.IsLocation(e.Subject) && !IsWorkingOnCalendarEvent(e))
+            .Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        if (clash.Count > 0) moved = await ReplanAsync(now, new HashSet<string>(), clash, announceIfNothing: null);
+        RecordDone($"Noted: {title} until {until:HH:mm}.");
+        ShowPaletteResponse($"Noted: {title} until {until:HH:mm}. It's in your calendar" +
+                            (moved > 0 ? $", and I've moved {moved} block{(moved == 1 ? "" : "s")} out of the way." : clash.Count > 0 ? ". Some blocks overlap it; push them if you want them later." : ".") +
+                            " I'll tick it off when it ends.");
     }
 
     private HashSet<string> FindMissedBlocks(DateTimeOffset now)
@@ -181,6 +307,7 @@ public partial class MainViewModel
         foreach (var block in _autopilotToday.Where(e => e.IsNekomataManaged && !e.IsAllDay && e.End <= now && now - e.End <= AutopilotMissedWindow))
         {
             if (_autopilotMissedHandled.Contains(block.Id) || _autopilotHandsOff.Contains(block.Id)) continue;
+            if (LocationBlocks.IsLocation(block.Subject)) { _autopilotMissedHandled.Add(block.Id); continue; } // ticked off instead
             if (!_autopilotSamples.TryGetValue(block.Id, out var samples)) continue; // the app wasn't watching
             // Only when Nekomata watched most of the block and the user was never on it.
             if (samples.On > 0 || samples.On + samples.Off < samples.Expected / 2) { _autopilotMissedHandled.Add(block.Id); continue; }
@@ -209,6 +336,9 @@ public partial class MainViewModel
         if (!_autonomy.IsOn(AutonomyAction.MoveOwnBlocks))
             foreach (var block in _autopilotToday.Where(e => e.IsNekomataManaged && !missed.Contains(e.Id) && !push.Contains(e.Id)))
                 handsOff.Add(block.Id);
+        // Where he physically is doesn't move because a meeting landed on it.
+        foreach (var block in _autopilotToday.Where(e => e.IsNekomataManaged && !push.Contains(e.Id) && LocationBlocks.IsLocation(e.Subject)))
+            handsOff.Add(block.Id);
 
         var plan = DayAutopilotPlanner.Replan(events, now, dayStart, dayEnd, missed, push, handsOff,
             new AutopilotOptions { AvoidHours = _autopilotProfile.AvoidHours.ToHashSet() });
@@ -242,7 +372,10 @@ public partial class MainViewModel
                 _autopilotToday = await LoadAutopilotDayAsync(DateTimeOffset.Now);
                 foreach (var m in ask) _autopilotProposedUntil.Remove(m.EventId);
                 await ApplyAutopilotMovesAsync(DateTimeOffset.Now, ask, []);
-            });
+            },
+            why: ask.Count == 1 ? $"{ask[0].Subject} needs moving because {ask[0].Reason}; I'd move it to {ask[0].NewStart.LocalDateTime:HH:mm}."
+                                : $"{ask.Count} blocks clash with changes in your calendar.",
+            ifIgnored: "they stay where they are, clashing.");
             var proposal = ask.Count == 1
                 ? $"{SpokenTitle(ask[0].Subject)} needs moving, because {ask[0].Reason}. I'd put it at {ask[0].NewStart.LocalDateTime:HH:mm}. Say do it."
                 : $"{ask.Count} focus blocks need moving: {SpokenList(ask.Select(m => $"{SpokenTitle(m.Subject)} to {m.NewStart.LocalDateTime:HH:mm}"))}. Say do it.";
@@ -343,6 +476,40 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(Workspace));
         await BeginMissionAsync();
         _autopilotNudged.Add(block.Id);
+        ResolveAttention($"focus:{block.Id}");
+    }
+
+    /// <summary>
+    /// Closes a Guardian block without a focus session: some blocks are just a marker of where the user is
+    /// ("travel to the warehouse"). It is recorded exactly as if he'd done it in focus from the block's start
+    /// until now, so the task is completed, the calendar shows it worked and nothing treats it as missed.
+    /// </summary>
+    private async Task MarkCurrentBlockDoneAsync(CalendarEvent? block = null)
+    {
+        var now = DateTimeOffset.Now;
+        if (block is null)
+        {
+            _autopilotToday = await LoadAutopilotDayAsync(now);
+            block = RunningGuardianBlock(now);
+        }
+        if (block is null) { ShowPaletteResponse("There's no Guardian block running right now to mark done."); return; }
+        if (MissionActive)
+        {
+            if (IsWorkingOnCalendarEvent(block)) { await CompleteMissionAsync(); return; }
+            ShowPaletteResponse($"You're still on {Workspace.CurrentMission?.Title ?? "another mission"}. Finish it or hold it for later first.");
+            return;
+        }
+        SetActiveFocusObjective(block, now);
+        OnPropertyChanged(nameof(Workspace));
+        await BeginMissionAsync();
+        if (!MissionActive) return;
+        // Count the time from the block's start (or the last few minutes if it hasn't started yet).
+        var startedAt = block.Start <= now ? block.Start.LocalDateTime : DateTime.Now.AddMinutes(-1);
+        MissionStartedAt = startedAt;
+        _missionSegmentStartedAt = startedAt;
+        _missionAccumulatedElapsed = TimeSpan.Zero;
+        _autopilotNudged.Add(block.Id);
+        await CompleteMissionAsync();
     }
 
     private async Task PushCurrentBlockAsync()
@@ -362,6 +529,7 @@ public partial class MainViewModel
         if (_autopilotNudged.Contains(block.Id) && _nudgeFollowed.Add(block.Id)) LogAutopilot(AutopilotLogKind.NudgeFollowed, block.Id);
         _autopilotNudged.Add(block.Id);
         _autopilotMissedHandled.Add(block.Id);
+        ResolveAttention($"focus:{block.Id}");
         var moved = await ReplanAsync(now, new HashSet<string>(), new HashSet<string> { block.Id }, announceIfNothing: null);
         if (moved == 0) ShowPaletteResponse($"I couldn't find anywhere later today for {CleanCalendarObjectiveTitle(block.Subject)}. Say plan tomorrow to fit it in.");
     }
@@ -411,6 +579,17 @@ public partial class MainViewModel
         if (blocks.Count == 0)
             parts.Add("There are no Guardian focus blocks in your calendar today. Say plan my day and I'll lay some out.");
         if (!AutopilotEnabled) parts.Add("Autopilot is off.");
+        // The actionability gate: what was left out of planning, and why.
+        var excluded = Workspace.PlanningExclusions;
+        if (excluded.Count > 0)
+        {
+            var chases = excluded.Count(e => e.FollowUpScheduled);
+            parts.Add($"{excluded.Count} task{(excluded.Count == 1 ? " is" : "s are")} not in the plan: " +
+                      string.Join("; ", excluded.Take(3).Select(e => $"{SpokenTitle(e.Title)}, {e.State.ToLowerInvariant()}")) +
+                      (excluded.Count > 3 ? $"; and {excluded.Count - 3} more" : "") + "." +
+                      (chases > 0 ? $" {chases} follow-up{(chases == 1 ? " is" : "s are")} due and planned as separate steps." : "") +
+                      " The WORK window shows why for each.");
+        }
 
         var message = string.Join(" ", parts);
         ShowPaletteResponse(message);

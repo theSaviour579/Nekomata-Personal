@@ -10,6 +10,25 @@ namespace Nekomata.UI.ViewModels;
 
 public partial class MainViewModel
 {
+    private WorkManagementWindow? _workWindow;
+
+    /// <summary>The projects and tasks window (WORK in the sidebar). One at a time; a second click brings it forward.</summary>
+    [RelayCommand]
+    private void OpenWorkManagement()
+    {
+        if (_workWindow is { IsLoaded: true } open)
+        {
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            return;
+        }
+        WorkManagementViewModel.Me = _personalProfile.Current.DisplayName?.Trim() is { Length: > 0 } name ? name : "Me";
+        _workWindow = _services.GetRequiredService<WorkManagementWindow>();
+        _workWindow.Owner = Application.Current.MainWindow;
+        _workWindow.Closed += (_, _) => _workWindow = null;
+        _workWindow.Show();
+    }
+
     [RelayCommand]
     private async Task NewProjectAsync()
     {

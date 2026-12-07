@@ -16,7 +16,7 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,10,0">
                 <!-- Hours -->
-                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="WORKING HOURS" Style="{DynamicResource NekoSectionTitleText}"/>
                         <Grid Margin="0,8,0,8">
@@ -31,7 +31,7 @@
                 </Border>
 
                 <!-- Features -->
-                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="WHAT GUARDIAN DOES ON ITS OWN" Style="{DynamicResource NekoSectionTitleText}"/>
                         <TextBlock Text="Turning one off stops it running in the background; you can still ask for it." Foreground="{DynamicResource NekoMutedTextBrush}" FontSize="11" Margin="0,4,0,8"/>
@@ -53,7 +53,7 @@
                 </Border>
 
                 <!-- Teams -->
-                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="TEAMS" Style="{DynamicResource NekoSectionTitleText}"/>
                         <TextBlock Margin="0,8,0,0" Foreground="{DynamicResource NekoMutedTextBrush}" TextWrapping="Wrap">
@@ -71,7 +71,7 @@
                 </Border>
 
                 <!-- Thresholds -->
-                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="THRESHOLDS" Style="{DynamicResource NekoSectionTitleText}"/>
                         <Grid Margin="0,8,0,0">
@@ -85,8 +85,42 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Planning -->
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="WEEKLY PLAN AND FOCUS" Style="{DynamicResource NekoSectionTitleText}"/>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                            <TextBlock Text="Weekly plan: % of non-meeting time kept free for reactive work" VerticalAlignment="Center"/>
+                            <TextBox Grid.Column="1" Text="{Binding ReactiveCapacityPercent, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                            <TextBlock Grid.Row="1" Text="Remind me this many minutes into a focus block I haven't started (0 = learn it, from 10)" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding FocusReminderMinutes, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Start-of-day pages -->
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="START-OF-DAY PAGES" Style="{DynamicResource NekoSectionTitleText}"/>
+                        <TextBlock Text="Opened in your browser on the first start of each working day, one per line. Say &quot;open my pages&quot; to open them again."
+                                   Foreground="{DynamicResource NekoMutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                        <TextBox Text="{Binding StartupLinks, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Personality -->
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="PERSONALITY" Style="{DynamicResource NekoSectionTitleText}"/>
+                        <TextBlock Text="How much dry wit Guardian allows itself in replies and speech. Professional: none. Balanced: the occasional aside. Playful: rather more. Never in serious moments or failures, and never in anything written for other people."
+                                   Foreground="{DynamicResource NekoMutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                        <ComboBox ItemsSource="{Binding PersonalityLevels}" SelectedItem="{Binding Personality}" Width="200" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
                 <!-- Weather -->
-                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="WEATHER" Style="{DynamicResource NekoSectionTitleText}"/>
                         <TextBlock Text="Town or postcode for the Home weather. Leave blank to use your approximate location from your internet connection." Foreground="{DynamicResource NekoMutedTextBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,6"/>
@@ -95,7 +129,7 @@
                 </Border>
 
                 <!-- Accounts -->
-                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="10" Padding="16" Margin="0,0,0,14">
+                <Border Background="{DynamicResource NekoSurfaceAltBrush}" CornerRadius="4" Padding="16" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="MICROSOFT ACCOUNTS &amp; PERMISSIONS" Style="{DynamicResource NekoSectionTitleText}"/>
                         <TextBlock Text="The everyday account is used for mail, calendar and Teams. Meeting transcripts can be granted from the same account or another one."

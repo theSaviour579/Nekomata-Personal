@@ -124,6 +124,7 @@ public partial class MainViewModel
                 .Concat(duties.Select(d => $"Duty: {d.Name}"))
                 .Append(approvals.Count > 0 ? $"{approvals.Count} approval{(approvals.Count == 1 ? "" : "s")} waiting (say \"what needs approving\")" : ""));
 
+
             // ---- Where to start ----
             var start = managers.Count > 0 ? $"replying to {TeamsSignals.FirstName(managers[0].Sender)}"
                 : promises.Count > 0 ? $"what you promised: {Trim(promises[0].Summary, 60)}"

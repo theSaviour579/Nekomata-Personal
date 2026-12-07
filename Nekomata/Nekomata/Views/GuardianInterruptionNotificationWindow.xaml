@@ -5,7 +5,7 @@
         WindowStartupLocation="Manual" Left="1250" Top="40" Topmost="True" ShowInTaskbar="False"
         Background="{DynamicResource NekoBackgroundBrush}" Foreground="{DynamicResource NekoTextBrush}">
     <Border Padding="20" Background="{DynamicResource NekoCardGradientBrush}"
-            BorderBrush="{DynamicResource NekoWarningBrush}" BorderThickness="1" CornerRadius="18">
+            BorderBrush="{DynamicResource NekoWarningBrush}" BorderThickness="1" CornerRadius="4">
         <StackPanel>
             <TextBlock Text="GUARDIAN INTERRUPTION" Foreground="{DynamicResource NekoWarningBrush}" FontWeight="Bold"/>
             <TextBlock Text="{Binding InterruptionHeadline}" FontSize="20" FontWeight="Bold" Margin="0,8,0,0" TextWrapping="Wrap"/>

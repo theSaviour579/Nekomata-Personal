@@ -85,6 +85,17 @@ public sealed class GuardianUndoService
             else
             {
                 var before = Deserialize<NekomataTask>(entry.BeforeState) ?? throw new InvalidOperationException("Missing task snapshot.");
+                // A snapshot taken before actionability was stored (schema 39) has no state, blocker, waiting-on or dates:
+                // keep the task's current ones rather than resetting it to Ready.
+                if (!(entry.BeforeState ?? "").Contains("\"WorkState\"", StringComparison.Ordinal) &&
+                    await _tasks.GetByIdAsync(taskId) is { } current)
+                {
+                    before.WorkState = current.WorkState;
+                    before.BlockingReason = current.BlockingReason;
+                    before.WaitingOn = current.WaitingOn;
+                    before.FollowUpAt = current.FollowUpAt;
+                    before.ActionableFrom = current.ActionableFrom;
+                }
                 await _tasks.SaveAsync(before);
             }
             return;

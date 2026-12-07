@@ -42,6 +42,14 @@ public partial class MainViewModel
             return;
         }
         if (_protocolRunning) { await RespondAndSpeakAsync("A protocol is already running."); return; }
+        await RunStepsAsync(protocol.Name, steps, detail);
+    }
+
+    /// <summary>Runs ordinary Guardian commands in order, as a protocol does (also used by "get everything ready to investigate it").</summary>
+    private async Task RunStepsAsync(string name, IReadOnlyList<string> steps, string detail = "")
+    {
+        if (_protocolRunning) { await RespondAndSpeakAsync("A protocol is already running."); return; }
+        var protocol = new Protocol(name, "", steps, [], BuiltIn: false);
 
         _protocolRunning = true;
         _protocolStop = false;

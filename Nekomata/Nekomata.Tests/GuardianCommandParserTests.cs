@@ -353,6 +353,8 @@ public sealed class GuardianCommandParserTests
     [Theory]
     [InlineData("start it", GuardianCommandIntent.StartCurrentBlock, "")]
     [InlineData("Push it.", GuardianCommandIntent.PushCurrentBlock, "")]
+    [InlineData("Mark it done", GuardianCommandIntent.MarkCurrentBlockDone, "")]
+    [InlineData("I'm already here.", GuardianCommandIntent.MarkCurrentBlockDone, "")]
     [InlineData("leave my calendar alone", GuardianCommandIntent.AutopilotToggle, "off")]
     [InlineData("autopilot on", GuardianCommandIntent.AutopilotToggle, "on")]
     [InlineData("Am I on track?", GuardianCommandIntent.PlanStatus, "")]

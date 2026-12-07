@@ -26,7 +26,9 @@ public sealed class GuardianCalendarActionHandler : IGuardianCalendarActionHandl
                 change.EntityType.Equals("Calendar", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        var atomicPlan = response.ActionType.Equals("decision_simulation_plan", StringComparison.OrdinalIgnoreCase);
+        // A whole plan (a decision simulation or the weekly plan) goes in completely or not at all.
+        var atomicPlan = response.ActionType.Equals("decision_simulation_plan", StringComparison.OrdinalIgnoreCase) ||
+                         response.ActionType.Equals("weekly_plan", StringComparison.OrdinalIgnoreCase);
         if (atomicPlan)
         {
             try
@@ -68,7 +70,7 @@ public sealed class GuardianCalendarActionHandler : IGuardianCalendarActionHandl
                 result.Messages.Add($"⚠ Skipped {Describe(change)}: {ex.Message}");
                 if (atomicPlan)
                 {
-                    var fullyRolledBack = await RollBackAtomicPlanAsync(result);
+                    var fullyRolledBack = await RollBackAtomicPlanAsync(result, changes);
                     _undo.CancelBatch();
                     result.Messages.Add(fullyRolledBack
                         ? "↩ The blocks created by this attempt were removed; no partial simulated plan was left in the calendar."
@@ -120,7 +122,7 @@ public sealed class GuardianCalendarActionHandler : IGuardianCalendarActionHandl
         }
     }
 
-    private async Task<bool> RollBackAtomicPlanAsync(GuardianApplyResult result)
+    private async Task<bool> RollBackAtomicPlanAsync(GuardianApplyResult result, IReadOnlyList<GuardianChange> changes)
     {
         var created = result.Actions
             .Where(action => action.Type == "Calendar" && action.Operation == "Create" && !string.IsNullOrWhiteSpace(action.ExternalId))
@@ -132,6 +134,44 @@ public sealed class GuardianCalendarActionHandler : IGuardianCalendarActionHandl
             catch (Exception ex) { rollbackFailures.Add($"{action.Title}: {ex.Message}"); }
         }
         result.Actions.RemoveAll(action => created.Contains(action));
+
+        // A create that failed after Microsoft 365 had already made the event (a timeout or an unreadable response) leaves
+        // a block nobody tracked. The plan was checked conflict-free before booking, so a Guardian-managed event with a
+        // plan block's exact title and start can only have come from this attempt: remove it too. If the calendar can't be
+        // read, say which slots to check rather than claim a clean rollback.
+        var tracked = created.Select(action => action.ExternalId!).ToHashSet(StringComparer.Ordinal);
+        var slots = changes.Select(change =>
+        {
+            try { var parts = Parse(change.NewValue, 3); return (Ok: true, Start: ParseDate(parts[0]), Title: parts[2].Trim()); }
+            catch { return (Ok: false, Start: DateTimeOffset.MinValue, Title: ""); }
+        }).Where(slot => slot.Ok).ToList();
+        if (slots.Count > 0)
+        {
+            try
+            {
+                var from = slots.Min(slot => slot.Start).LocalDateTime.Date;
+                var to = slots.Max(slot => slot.Start).LocalDateTime.Date.AddDays(1);
+                var events = await _calendar.GetEventsAsync(new DateTimeOffset(from, TimeZoneInfo.Local.GetUtcOffset(from)),
+                    new DateTimeOffset(to, TimeZoneInfo.Local.GetUtcOffset(to)), default);
+                var orphans = events.Where(item => item.IsNekomataManaged && !tracked.Contains(item.Id) &&
+                        slots.Any(slot => item.Subject.Trim().Equals(slot.Title, StringComparison.OrdinalIgnoreCase) &&
+                                          Math.Abs((item.Start - slot.Start).TotalMinutes) < 1))
+                    .ToList();
+                foreach (var orphan in orphans)
+                {
+                    try
+                    {
+                        await _calendar.DeleteFocusEventAsync(orphan.Id);
+                        result.Messages.Add($"↩ Also removed '{orphan.Subject}' at {orphan.Start.LocalDateTime:ddd HH:mm}, which Microsoft 365 created despite reporting an error.");
+                    }
+                    catch (Exception ex) { rollbackFailures.Add($"{orphan.Subject} at {orphan.Start.LocalDateTime:ddd HH:mm}: {ex.Message}"); }
+                }
+            }
+            catch (Exception ex)
+            {
+                rollbackFailures.Add($"couldn't re-read the calendar to look for blocks created despite an error ({ex.Message}); check {string.Join(", ", slots.Select(slot => $"{slot.Title} {slot.Start.LocalDateTime:ddd HH:mm}"))}");
+            }
+        }
         if (rollbackFailures.Count > 0)
             result.Messages.Add("⚠ Rollback needs attention: " + string.Join("; ", rollbackFailures));
         return rollbackFailures.Count == 0;

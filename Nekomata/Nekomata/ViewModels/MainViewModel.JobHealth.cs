@@ -27,7 +27,7 @@ public partial class MainViewModel
         new("monitoring-mail", "Monitoring emails arriving", TimeSpan.FromDays(1), TimeSpan.FromDays(2), "monitoring", "No backup or NAS emails for three days: check the senders on the settings page, or whether the jobs are still emailing."),
         new("service-health", "Service health", TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(50), "service-health", "Say \"service health\" to see the error; the permission may need granting again."),
         new("expiry", "Expiry watch", TimeSpan.FromDays(1), TimeSpan.FromHours(6), "expiry", "Say \"what's expiring\" to see what couldn't be checked."),
-        new("state-backup", "Nightly backup of Guardian's data", TimeSpan.FromDays(3), TimeSpan.FromDays(1), "state-backup", "It runs after 17:00 while Nekomata is open. Say \"back up Guardian\" to run it now."),
+        new("state-backup", "Daily backup of Guardian's data", TimeSpan.FromDays(1), TimeSpan.FromDays(1), "state-backup", "It runs at 15:45 (14:30 on Thursdays) while Nekomata is open, and catches up when the database is next reachable. Say \"back up Guardian\" to run it now."),
         new("renewals", "Renewal scan", TimeSpan.FromDays(1), TimeSpan.FromHours(8), "renewals", "Check mail still works (say \"self check\")."),
         new("brief", "Morning briefing", TimeSpan.FromDays(3650), TimeSpan.Zero, "", "Say \"morning brief\" to try it again."),
         new("desk-forecast", "Desk forecast", TimeSpan.FromDays(7), TimeSpan.FromDays(2), "desk-forecast", "Say \"desk forecast\" to see the error."),

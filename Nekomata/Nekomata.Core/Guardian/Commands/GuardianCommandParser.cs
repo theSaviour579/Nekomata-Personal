@@ -19,7 +19,9 @@ public enum GuardianCommandIntent
     ReviewInvites, Capabilities,
     SelfCheck, ApprovalInbox, ApproveIt, DeclineIt, ProjectStatus, ProjectUpdate, GuardianSettings, Weather, Correction, FeedbackSummary, WhatsDue, DutyDone, Objectives, AddObjective, ObjectiveEvidence, LinkObjectives, TimeToday, TimeWeek, MeetingReview, MeetingLoad,
     Place, Planner, MorningBrief,
-    SetupCheck, WeekReview, JobHealth, Scorecard, MissedIssue, AiPrivacyReport, AnythingToWorry, FormalManner, RunProtocol, ListProtocols, CreateProtocol, DeleteProtocol, AddWatch, ListWatches, CancelWatch, Music
+    SetupCheck, WeekReview, JobHealth, Scorecard, MissedIssue, AiPrivacyReport, AnythingToWorry, FormalManner, RunProtocol, ListProtocols, CreateProtocol, DeleteProtocol, AddWatch, ListWatches, CancelWatch, Music,
+    WhereWereWe, PlanWeek, FocusResponse, AtLocation, BackFromLeave, ContextFollowUp, Detective, Desktop, LeaveHandover,
+    MarkCurrentBlockDone, OpenStartupPages, ResetSuggestions, StopQuietening, SuggestedRoutines, VoiceStyle, WeekAhead
 }
 
 public sealed record GuardianCommandMatch(GuardianCommandIntent Intent, string Argument = "", int Minutes = 0, string Detail = "");
@@ -30,6 +32,13 @@ public static partial class GuardianCommandParser
     {
         var text = input?.Trim() ?? "";
         if (text.Length == 0) return new(GuardianCommandIntent.Unknown);
+        var weekly = text.TrimEnd('?', '!', '.').Replace('\u2019', '\'');
+        if (Matches(weekly, "plan my week", "plan the week", "plan this week", "plan next week", "plan the rest of the week",
+                "plan the rest of my week", "lay out my week", "weekly plan", "my weekly plan", "plan my week for me", "allocate my week"))
+            return new(GuardianCommandIntent.PlanWeek);
+        // Scheduling an existing task or project on a named day comes first: words in the item's name must not reach other commands.
+        if (ScheduleRequestParser.Parse(text) is { } schedule)
+            return new(GuardianCommandIntent.ScheduleEntity, schedule.Target, 0, schedule.DayPhrase);
         var quiet = ParseQuietMode(text.TrimEnd('?', '!', '.'));
         if (quiet is not null) return quiet;
         var note = MeetingNoteRegex().Match(text);
@@ -37,6 +46,32 @@ public static partial class GuardianCommandParser
             return new(GuardianCommandIntent.NoteForMeeting, note.Groups[1].Value.Trim());
         var exact = text.TrimEnd('?', '!', '.').Replace('\u2019', '\'');
         if (Matches(exact, "brief me", "briefing")) return new(GuardianCommandIntent.BriefMe);
+        if (VoiceStyleCommand(exact) is { } voiceStyle) return voiceStyle;
+        if (Matches(exact, "week ahead", "the week ahead", "what's next week looking like", "what is next week looking like", "how's next week looking",
+                "how does next week look", "what does next week look like", "what's coming up next week", "risk scan", "week ahead risk scan",
+                "anything to worry about next week", "what could catch me out next week", "next week's risks"))
+            return new(GuardianCommandIntent.WeekAhead);
+        if (Matches(exact, "handover", "leave handover", "my handover", "prepare my handover", "prepare a handover", "draft my handover", "draft a handover",
+                "start my handover", "write my handover", "holiday handover", "handover for my leave", "handover for my holiday", "do my handover",
+                "prepare my leave handover", "draft my leave handover"))
+            return new(GuardianCommandIntent.LeaveHandover);
+        if (Matches(exact, "back from leave", "i'm back from leave", "i'm back from holiday", "back from holiday", "while i was away",
+                "what happened while i was on leave", "what happened while i was on holiday", "what did i miss on leave", "what did i miss on holiday",
+                "catch me up on my leave", "catch me up after my holiday"))
+            return new(GuardianCommandIntent.BackFromLeave);
+        if (Matches(exact, "start suggesting again", "start suggesting things again", "suggest everything again", "reset suggestions",
+                "you can suggest things again", "undo don't suggest this"))
+            return new(GuardianCommandIntent.ResetSuggestions);
+        if (Matches(exact, "suggested routines", "show suggested routines", "what routines have you suggested", "workflow suggestions", "routine suggestions"))
+            return new(GuardianCommandIntent.SuggestedRoutines);
+        if (Matches(exact, "open my pages", "open my start pages", "open my startup pages", "open my tabs", "open my start-of-day pages",
+                "open my morning pages", "open my apps", "open my browser tabs"))
+            return new(GuardianCommandIntent.OpenStartupPages);
+        var unquiet = Regex.Match(exact, @"^(?:stop quieten(?:ing)?|stop quieting|unquiet(?:en)?|bring back|don't quieten|dont quieten)\s+(?:the\s+)?(?<s>.+?)(?:\s+items)?(?:\s+again)?(?:\s+in needs you)?$", RegexOptions.IgnoreCase);
+        if (unquiet.Success) return new(GuardianCommandIntent.StopQuietening, unquiet.Groups["s"].Value.Trim());
+        // "at the dentist till 2": the time is checked properly when it's handled; a fixed morning here keeps parsing pure.
+        if (Nekomata.Core.Guardian.Autopilot.LocationBlocks.ParseAt(exact, DateTime.Today.AddHours(8)) is not null)
+            return new(GuardianCommandIntent.AtLocation, exact);
         if (Matches(exact, "that wasn't important", "that was not important", "that's not important", "that is not important",
                 "not important", "don't bother me with those", "don't bother me with that", "don't bother me with these",
                 "less of those", "less of that", "fewer of those", "stop telling me about those", "stop telling me about that",
@@ -84,6 +119,14 @@ public static partial class GuardianCommandParser
         if (Matches(exact, "push it", "push it back", "push it later", "push the block", "push this block", "push my block",
                 "move this block", "move the block", "move it later", "not now, push it", "push it out"))
             return new(GuardianCommandIntent.PushCurrentBlock);
+        // A block that is really a reminder of where you are ("travel to the office"): close it without a focus session.
+        if (Matches(exact, "mark it done", "mark it as done", "mark this done", "mark this as done", "mark the block done",
+                "mark this block done", "mark the block as done", "tick it off", "tick this off", "tick the block off",
+                "block done", "this block's done", "i'm already here", "i'm already there", "already on it"))
+            return new(GuardianCommandIntent.MarkCurrentBlockDone);
+        // Answers to a focus-block reminder: blocked, interrupted, deferred (with why). Start and push are above.
+        if (Nekomata.Core.Planning.FocusResponseParser.Parse(text) is { } focus)
+            return new(GuardianCommandIntent.FocusResponse, focus.Kind.ToString(), 0, focus.Reason);
         if (Matches(exact, "autopilot on", "turn autopilot on", "turn on autopilot", "enable autopilot", "you can rearrange my calendar",
                 "manage my calendar", "keep me on schedule"))
             return new(GuardianCommandIntent.AutopilotToggle, "on");
@@ -108,6 +151,9 @@ public static partial class GuardianCommandParser
             return new(GuardianCommandIntent.CreateProtocol, createProtocol.Groups["name"].Value.Trim(), Detail: createProtocol.Groups["steps"].Value.Trim());
         var deleteProtocol = DeleteProtocolRegex().Match(exact);
         if (deleteProtocol.Success) return new(GuardianCommandIntent.DeleteProtocol, deleteProtocol.Groups["name"].Value.Trim());
+        // "Set the scene": "I'm starting work", "I need to concentrate", "I'm back"... run the matching protocol.
+        if (Nekomata.Core.Guardian.Desktop.SceneRoutines.ProtocolFor(exact) is { } scene)
+            return new(GuardianCommandIntent.RunProtocol, scene);
         var protocol = RunProtocolRegex().Match(exact);
         if (protocol.Success)
             return new(GuardianCommandIntent.RunProtocol, protocol.Groups["name"].Value.Trim(), Detail: protocol.Groups["detail"].Value.Trim());
@@ -267,6 +313,12 @@ public static partial class GuardianCommandParser
         if (Matches(exact, "find me the next thing to do", "what should i do next", "next thing", "find next objective"))
             return new(GuardianCommandIntent.FindNextThing);
 
+        // The cross-system detective (read-only): "are these connected?", "what changed before this started?"…
+        if (Nekomata.Core.Guardian.Detective.EscalationRadar.ParseCommand(text) is { } detective) return detective;
+        // The context thread: follow-ups about "this" / "it" (before "This" and history, which would take the words literally).
+        if (Nekomata.Core.Guardian.Context.ContextCommands.Parse(text) is { } followUp) return followUp;
+        // Desktop control (open/launch an app, bring a window forward, side by side, PC volume, recent documents).
+        if (Nekomata.Core.Guardian.Desktop.DesktopCommands.Parse(text) is { } desktop) return desktop;
         var screen = ParseScreenAndHistory(text.TrimEnd('?', '!', '.').Replace('\u2019', '\''));
         if (screen is not null) return screen;
         match = InterruptionRegex().Match(text);
@@ -278,7 +330,8 @@ public static partial class GuardianCommandParser
         match = RecommendationRegex().Match(text);
         if (match.Success) return new(GuardianCommandIntent.ExplainRecommendation, match.Groups[1].Value.Trim());
         match = ScheduleRegex().Match(text);
-        if (match.Success) return new(GuardianCommandIntent.ScheduleEntity, match.Groups[1].Value.Trim());
+        // "schedule for Friday" asks what is on that day; it schedules nothing.
+        if (match.Success && !ScheduleListingRegex().IsMatch(match.Groups[1].Value.Trim().TrimEnd('?', '.', '!'))) return new(GuardianCommandIntent.ScheduleEntity, match.Groups[1].Value.Trim());
         match = ProjectRegex().Match(text);
         if (match.Success) return new(GuardianCommandIntent.ShowProject, match.Groups[1].Value.Trim());
         match = EmailRegex().Match(text);
@@ -375,6 +428,8 @@ public static partial class GuardianCommandParser
             return new(GuardianCommandIntent.Music, "volume", Detail: "-15");
         var volume = MusicVolumeRegex().Match(exact);
         if (volume.Success) return new(GuardianCommandIntent.Music, "volume", Detail: volume.Groups["n"].Value);
+        if (Matches(exact, "focus music if nothing's playing", "focus music if nothing is playing", "focus music if quiet"))
+            return new(GuardianCommandIntent.Music, "focus-if-quiet");
         if (Matches(exact, "focus music", "play focus music", "play something to focus to", "play something for focus", "play my focus playlist",
                 "play the focus playlist", "music to focus", "concentration music"))
             return new(GuardianCommandIntent.Music, "focus");
@@ -519,6 +574,26 @@ public static partial class GuardianCommandParser
     [GeneratedRegex(@"^(?:when did (?:we|i|someone|anyone|they)|when was the last time|has anyone (?:had|reported|seen|asked|logged)|have we (?:ever|had|done|got)|did we (?:ever )?(?:have|get|agree|buy|renew|change|order|decide)|what did (?:we|i|they) (?:agree|decide|say|buy|order|pay|do)|who (?:fixed|sorted|dealt with|handled|looked at)|how did we (?:fix|sort|solve|deal with)|search (?:for|my history for|everything for)|look up|find (?:me )?(?:the|that|anything|everything|emails? about|messages? about|where)|do we have (?:a|any)\b)\s+.+", RegexOptions.IgnoreCase)]
     private static partial Regex AskHistoryRegex();
 
+    // Guardian's own voice: "try voice lewis", "compare voices", "use a blend of george and lewis", "jarvis finish off".
+    private static GuardianCommandMatch? VoiceStyleCommand(string exact)
+    {
+        var t = exact.ToLowerInvariant().Trim();
+        if (Matches(t, "compare voices", "compare the voices", "play the voices", "let me hear the voices", "voice samples", "what voices have you got"))
+            return new(GuardianCommandIntent.VoiceStyle, "compare");
+        if (Matches(t, "jarvis finish on", "turn the jarvis finish on", "jarvis voice on", "voice effect on", "turn the voice effect on"))
+            return new(GuardianCommandIntent.VoiceStyle, "finish-on");
+        if (Matches(t, "jarvis finish off", "turn the jarvis finish off", "jarvis voice off", "voice effect off", "turn the voice effect off", "plain voice"))
+            return new(GuardianCommandIntent.VoiceStyle, "finish-off");
+        var m = Regex.Match(t, @"^(?:let me hear|try|sample|test)\s+(?:the\s+)?(?:voice\s+)?(?<v>.+?)(?:\s+voice)?$");
+        if (m.Success && Nekomata.Core.Guardian.Voice.VoiceSpec.Parse(m.Groups["v"].Value).Count > 0)
+            return new(GuardianCommandIntent.VoiceStyle, "try", Detail: m.Groups["v"].Value);
+        m = Regex.Match(t, @"^(?:use|switch to|change (?:your|the) voice to|set (?:your|the) voice to|i want)\s+(?:the\s+|a\s+)?(?:voice\s+|blend of\s+|mix of\s+)?(?<v>.+?)(?:\s+voice)?$");
+        if (m.Success && Nekomata.Core.Guardian.Voice.VoiceSpec.Parse(m.Groups["v"].Value).Count > 0 &&
+            (t.Contains("voice") || t.Contains("blend") || t.Contains("mix") || Nekomata.Core.Guardian.Voice.VoiceSpec.Parse(m.Groups["v"].Value).Count > 1))
+            return new(GuardianCommandIntent.VoiceStyle, "use", Detail: m.Groups["v"].Value);
+        return null;
+    }
+
     private static GuardianCommandMatch? ParseTeams(string exact)
     {
         if (Matches(exact, "catch me up on teams", "what's new on teams", "what is new on teams", "what's new in teams", "anything on teams",
@@ -527,6 +602,10 @@ public static partial class GuardianCommandParser
                 "what's going on on teams", "check teams", "check my teams", "check my teams messages", "any teams messages",
                 "anything in my chats", "what's new in my chats", "catch me up on my chats"))
             return new(GuardianCommandIntent.TeamsCatchUp);
+        if (Matches(exact, "where were we", "where was i", "where did i get to", "where did we get to", "where did i leave off",
+                "where did we leave off", "what was i doing", "what was i doing before", "what was i working on", "remind me where i was",
+                "pick up where i left off", "pick up where we left off"))
+            return new(GuardianCommandIntent.WhereWereWe);
         if (Matches(exact, "what did i miss", "what have i missed", "what've i missed", "catch me up", "what's happened", "what has happened",
                 "what happened while i was away", "what happened while i was out", "what happened in my meeting", "anything happen",
                 "did anything happen", "since i last looked", "what's new", "what's changed", "anything i need to know"))
@@ -623,6 +702,7 @@ public static partial class GuardianCommandParser
     [GeneratedRegex(@"^why did (?:you|guardian)\s+(?:move|defer|reschedule)\s+(.+?)[?]?$", RegexOptions.IgnoreCase)] private static partial Regex WhyRegex();
     [GeneratedRegex(@"^why is\s+(.+?)\s+recommended[?]?$", RegexOptions.IgnoreCase)] private static partial Regex RecommendationRegex();
     [GeneratedRegex(@"^(?:schedule|plan)\s+(.+)$", RegexOptions.IgnoreCase)] private static partial Regex ScheduleRegex();
+    [GeneratedRegex(@"^(?:for|on)\s+(?:today|tomorrow|(?:this|next)\s+(?:week|month)|(?:(?:this|next)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))$", RegexOptions.IgnoreCase)] private static partial Regex ScheduleListingRegex();
     [GeneratedRegex(@"^(?:open|show)\s+(.+)$", RegexOptions.IgnoreCase)] private static partial Regex OpenRegex();
     [GeneratedRegex(@"^(?:history|journal|chronicle)\s+(.+)$", RegexOptions.IgnoreCase)] private static partial Regex HistoryRegex();
     [GeneratedRegex(@"^(?:interrupt|log interruption)\s+(.+)$", RegexOptions.IgnoreCase)] private static partial Regex InterruptionRegex();

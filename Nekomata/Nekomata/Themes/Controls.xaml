@@ -10,12 +10,13 @@
     <!-- Guardian HUD buttons: a hairline purple outline on the dark ground, rounded, lighting up on hover. -->
     <Style TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        <Setter Property="BorderBrush" Value="#809C85FF" />
+        <Setter Property="Foreground" Value="#C9C5E6" />
+        <Setter Property="BorderBrush" Value="#24224A" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="14,8" />
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -23,22 +24,125 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="Base" CornerRadius="10" Background="{TemplateBinding Background}"
+                        <Border x:Name="Base" CornerRadius="2" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
-                        <Border x:Name="Hover" CornerRadius="10" Background="#2A7B5DFF" Opacity="0"/>
+                        <Border x:Name="Hover" CornerRadius="2" Background="#147C5CFF" Opacity="0"/>
                         <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
-                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Background" Value="#4D7B5DFF"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Hover" Property="Opacity" Value="1"/>
+                            <Setter TargetName="Base" Property="BorderBrush" Value="#38D3E6"/>
+                            <Setter Property="Foreground" Value="White"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Background" Value="#337C5CFF"/></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Base" Property="BorderBrush" Value="#42D9FF"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Base" Property="BorderBrush" Value="#38D3E6"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- The main action on a screen: filled accent, display face, a soft glow. -->
+    <Style x:Key="NekoPrimaryButton" TargetType="Button">
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Padding" Value="22,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="B" CornerRadius="2" Background="#7C5CFF" Padding="{TemplateBinding Padding}">
+                        <Border.Effect><DropShadowEffect Color="#7C5CFF" BlurRadius="20" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#8F75FF"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A text link in mono capitals (QUEUE ›, ALL ›). -->
+    <Style x:Key="NekoLinkButton" TargetType="Button">
+        <Setter Property="Foreground" Value="#B9A6FF" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Padding" Value="0,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter RecognizesAccessKey="True"/></Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#E2D9FF"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- An instrument panel: hairline border, cyan brackets at the top-left and bottom-right corners. -->
+    <Style x:Key="NekoHudPanel" TargetType="ContentControl">
+        <Setter Property="BorderBrush" Value="#1D1B38" />
+        <Setter Property="Padding" Value="18,16" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Border Background="{DynamicResource NekoCardGradientBrush}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <Path Data="M0.5,14 L0.5,0.5 L14,0.5" Stroke="#38D3E6" StrokeThickness="1" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"/>
+                        <Path Data="M0,13.5 L13.5,13.5 L13.5,0" Stroke="#38D3E6" StrokeThickness="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A tab: mono text on a hairline; the chosen one is white with an accent underline. Use RadioButtons with a GroupName. -->
+    <Style x:Key="NekoHudTab" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="#8F8CAD" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="0,0,18,-1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="B" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="2,0" MinHeight="34" Background="Transparent">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="White"/>
+                            <Setter TargetName="B" Property="BorderBrush" Value="#7C5CFF"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Guardian's pop-up windows (follow-ups, re-plan, decisions…) are plain Windows built in code with no background
+         of their own, so they came up white behind the app's light text and were almost unreadable. Give them the dark
+         ground. Only applies to plain Window instances; the app's own window classes set their own. -->
+    <Style TargetType="Window">
+        <Setter Property="Background" Value="{DynamicResource NekoBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
     </Style>
 
     <Style TargetType="Label">
@@ -59,9 +163,10 @@
     </Style>
 
     <Style TargetType="TextBox">
-        <Setter Property="Background" Value="{DynamicResource NekoSurfaceAltBrush}" />
+        <Setter Property="Background" Value="#0D0C1C" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
+        <Setter Property="CaretBrush" Value="#38D3E6" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="12" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
@@ -69,7 +174,7 @@
     </Style>
 
     <Style TargetType="PasswordBox">
-        <Setter Property="Background" Value="{DynamicResource NekoSurfaceAltBrush}" />
+        <Setter Property="Background" Value="#0D0C1C" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource NekoTextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
@@ -81,20 +186,20 @@
 
     <!-- Dropdowns: a full template, because the Windows one ignores Background and draws a white box and list. -->
     <ControlTemplate x:Key="NekoComboToggle" TargetType="ToggleButton">
-        <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+        <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="2">
             <Path x:Name="Arrow" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Data="M 0 0 L 4 4 L 8 0"
-                  Stroke="#9C85FF" StrokeThickness="1.6" />
+                  Stroke="#B9A6FF" StrokeThickness="1.6" />
         </Border>
         <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#9C85FF" /></Trigger>
-            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#42D9FF" /></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#B9A6FF" /></Trigger>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#38D3E6" /></Trigger>
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
     <Style TargetType="ComboBox">
-        <Setter Property="Background" Value="{DynamicResource NekoSurfaceAltBrush}" />
+        <Setter Property="Background" Value="#0D0C1C" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="MinHeight" Value="34" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
@@ -114,7 +219,7 @@
                                  Foreground="{TemplateBinding Foreground}" CaretBrush="{TemplateBinding Foreground}" Padding="0" Margin="10,0,28,0" VerticalAlignment="Center" />
                         <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
                                IsOpen="{TemplateBinding IsDropDownOpen}">
-                            <Border Background="#F2100E1F" BorderBrush="#809C85FF" BorderThickness="1" CornerRadius="8" Margin="0,4,0,0" Padding="4"
+                            <Border Background="#F2100E1F" BorderBrush="#2A2752" BorderThickness="1" CornerRadius="2" Margin="0,4,0,0" Padding="4"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <ScrollViewer SnapsToDevicePixels="True">
                                     <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
@@ -141,7 +246,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="2" Padding="{TemplateBinding Padding}">
                         <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" />
                     </Border>
                 </ControlTemplate>
@@ -207,17 +312,17 @@
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
-        <Setter Property="RowBackground" Value="{DynamicResource NekoSurfaceBrush}" />
-        <Setter Property="AlternatingRowBackground" Value="{DynamicResource NekoSurfaceAltBrush}" />
+        <Setter Property="RowBackground" Value="Transparent" />
+        <Setter Property="AlternatingRowBackground" Value="#0A7C5CFF" />
         <Setter Property="HeadersVisibility" Value="Column" />
     </Style>
 
     <Style TargetType="DataGridRow">
-        <Setter Property="Background" Value="{DynamicResource NekoSurfaceBrush}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource NekoTextBrush}" />
         <Style.Triggers>
             <Trigger Property="AlternationIndex" Value="1">
-                <Setter Property="Background" Value="{DynamicResource NekoSurfaceAltBrush}" />
+                <Setter Property="Background" Value="#0A7C5CFF" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="{DynamicResource NekoSurfaceSoftBrush}" />
@@ -233,11 +338,13 @@
     </Style>
 
     <Style TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="{DynamicResource NekoSurfaceSoftBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderBrush}" />
-        <Setter Property="Padding" Value="8,6" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="{DynamicResource NekoSurfaceBrush}" />
+        <Setter Property="Foreground" Value="#8F8CAD" />
+        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="8,8" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+        <Setter Property="FontSize" Value="11" />
     </Style>
 
     <Style TargetType="TabControl">
@@ -246,17 +353,28 @@
         <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
     </Style>
 
+    <!-- Tabs: mono text on a hairline; the chosen one white with an accent underline. -->
     <Style TargetType="TabItem">
-        <Setter Property="Background" Value="{DynamicResource NekoSurfaceBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource NekoMutedTextBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NekoBorderSoftBrush}" />
-        <Setter Property="Padding" Value="12,7" />
-        <Style.Triggers>
-            <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="{DynamicResource NekoSurfaceAltBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource NekoAccentBrush}" />
-            </Trigger>
-        </Style.Triggers>
+        <Setter Property="Foreground" Value="#8F8CAD" />
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="B" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="4,8" Margin="0,0,16,0" Background="Transparent">
+                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Foreground" Value="White"/>
+                            <Setter TargetName="B" Property="BorderBrush" Value="#7C5CFF"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style TargetType="Expander">
@@ -285,13 +403,13 @@
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
         <Setter Property="HasDropShadow" Value="True" />
-        <Setter Property="Foreground" Value="#E6E9F5" />
+        <Setter Property="Foreground" Value="#E8E6F5" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Background="#F2100E1F" BorderBrush="#809C85FF" BorderThickness="1" CornerRadius="10" Padding="6" MinWidth="220">
+                    <Border Background="#F20C0B1A" BorderBrush="#2A2752" BorderThickness="1" CornerRadius="2" Padding="4" MinWidth="220">
                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                     </Border>
                 </ControlTemplate>
@@ -301,18 +419,18 @@
 
     <Style TargetType="MenuItem">
         <Setter Property="OverridesDefaultStyle" Value="True" />
-        <Setter Property="Foreground" Value="#E6E9F5" />
+        <Setter Property="Foreground" Value="#E8E6F5" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="12,8">
+                    <Border x:Name="Row" Background="Transparent" CornerRadius="2" Padding="12,8">
                         <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" TextBlock.Foreground="{TemplateBinding Foreground}" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#337B5DFF" /></Trigger>
+                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="#2E7C5CFF" /></Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Foreground" Value="#9C85FF" />
+                            <Setter Property="Foreground" Value="#B9A6FF" />
                             <Setter Property="Cursor" Value="Arrow" />
                             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
                             <Setter Property="FontSize" Value="11" />
@@ -322,5 +440,97 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Scroll bars (app-wide, implicit): slim, dark and rounded in the Nekomata palette instead of the grey Windows bar.
+         No arrow buttons; clicking the track pages; the thumb lights up purple on hover and while dragged. Applies to every
+         ScrollViewer, ListBox, TextBox and DataGrid, including separate windows such as Today's sales. -->
+    <SolidColorBrush x:Key="NekoScrollThumbBrush" Color="#2E2A5C"/>
+    <SolidColorBrush x:Key="NekoScrollThumbHoverBrush" Color="#7C5CFF"/>
+
+    <Style x:Key="NekoScrollPageButton" TargetType="RepeatButton">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="NekoScrollThumb" TargetType="Thumb">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="Bar" CornerRadius="4" Background="{StaticResource NekoScrollThumbBrush}"/>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bar" Property="Background" Value="{StaticResource NekoScrollThumbHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Bar" Property="Background" Value="{StaticResource NekoScrollThumbHoverBrush}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <ControlTemplate x:Key="NekoVerticalScrollBar" TargetType="ScrollBar">
+        <Border Background="Transparent" CornerRadius="4" Width="{TemplateBinding Width}">
+            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="1,2">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource NekoScrollPageButton}" Command="ScrollBar.PageUpCommand"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Style="{StaticResource NekoScrollThumb}" MinHeight="24"/>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource NekoScrollPageButton}" Command="ScrollBar.PageDownCommand"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Border>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="NekoHorizontalScrollBar" TargetType="ScrollBar">
+        <Border Background="Transparent" CornerRadius="4" Height="{TemplateBinding Height}">
+            <Track x:Name="PART_Track" IsDirectionReversed="False" Margin="2,1">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource NekoScrollPageButton}" Command="ScrollBar.PageLeftCommand"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Style="{StaticResource NekoScrollThumb}" MinWidth="24"/>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource NekoScrollPageButton}" Command="ScrollBar.PageRightCommand"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Border>
+    </ControlTemplate>
+
+    <Style TargetType="ScrollBar">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Width" Value="8"/>
+        <Setter Property="MinWidth" Value="8"/>
+        <Setter Property="Height" Value="Auto"/>
+        <Setter Property="Template" Value="{StaticResource NekoVerticalScrollBar}"/>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="Height" Value="8"/>
+                <Setter Property="MinHeight" Value="8"/>
+                <Setter Property="Template" Value="{StaticResource NekoHorizontalScrollBar}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
 
 </ResourceDictionary>

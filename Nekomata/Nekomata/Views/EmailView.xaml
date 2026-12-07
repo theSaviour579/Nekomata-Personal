@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Nekomata.UI.Controls">
     <StackPanel>
-        <Border Padding="24" CornerRadius="22" Background="{DynamicResource NekoHeaderGradientBrush}"
+        <Border Padding="24" CornerRadius="4" Background="{DynamicResource NekoHeaderGradientBrush}"
                 BorderBrush="{DynamicResource NekoBorderBrush}" BorderThickness="1" Margin="0,0,0,14">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -26,21 +26,21 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="2*"/>
             </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Padding="16" CornerRadius="14" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,8,0">
+            <Border Grid.Column="0" Padding="16" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,8,0">
                 <StackPanel><TextBlock Text="UNREAD" Style="{DynamicResource NekoTinyText}"/><TextBlock Text="{Binding UnreadEmailCount}" Foreground="{DynamicResource NekoAccentBrush}" FontSize="26" FontWeight="Bold"/></StackPanel>
             </Border>
-            <Border Grid.Column="1" Padding="16" CornerRadius="14" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,8,0">
+            <Border Grid.Column="1" Padding="16" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,8,0">
                 <StackPanel><TextBlock Text="PRIORITY" Style="{DynamicResource NekoTinyText}"/><TextBlock Text="{Binding PriorityEmailCount}" Foreground="{DynamicResource NekoWarningBrush}" FontSize="26" FontWeight="Bold"/></StackPanel>
             </Border>
-            <Border Grid.Column="2" Padding="16" CornerRadius="14" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,8,0">
+            <Border Grid.Column="2" Padding="16" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}" Margin="0,0,8,0">
                 <StackPanel><TextBlock Text="FILTERED" Style="{DynamicResource NekoTinyText}"/><TextBlock Text="{Binding FilteredEmailCount}" Foreground="{DynamicResource NekoMutedTextBrush}" FontSize="26" FontWeight="Bold"/></StackPanel>
             </Border>
-            <Border Grid.Column="3" Padding="16" CornerRadius="14" Background="{DynamicResource NekoSurfaceAltBrush}">
+            <Border Grid.Column="3" Padding="16" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}">
                 <StackPanel><TextBlock Text="STATUS" Style="{DynamicResource NekoTinyText}"/><TextBlock Text="{Binding ManagementEmailCount, StringFormat=MANAGEMENT ATTENTION: {0}}" Foreground="{DynamicResource NekoCriticalBrush}" FontWeight="Bold" Margin="0,4,0,2"/><TextBlock Text="{Binding EmailStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NekoTextBrush}" Margin="0,4,0,0"/><TextBlock Text="{Binding RelationshipLearningStatus}" TextWrapping="Wrap" Foreground="{DynamicResource NekoAccentBrush}" Margin="0,3,0,0"/><TextBlock Text="{Binding EmailLastRefreshedLabel}" Style="{DynamicResource NekoMutedText}" Margin="0,3,0,0"/></StackPanel>
             </Border>
         </Grid>
 
-        <Border Padding="22" CornerRadius="18" Background="{DynamicResource NekoCardGradientBrush}"
+        <Border Padding="22" CornerRadius="4" Background="{DynamicResource NekoCardGradientBrush}"
                 BorderBrush="{DynamicResource NekoBorderSoftBrush}" BorderThickness="1">
             <StackPanel>
                 <StackPanel HorizontalAlignment="Center" Margin="20">
@@ -52,7 +52,7 @@
                 <ItemsControl ItemsSource="{Binding EmailItems}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="18" Margin="0,0,0,12" CornerRadius="16" Background="{DynamicResource NekoSurfaceAltBrush}"
+                            <Border Padding="18" Margin="0,0,0,12" CornerRadius="4" Background="{DynamicResource NekoSurfaceAltBrush}"
                                     BorderBrush="{DynamicResource NekoBorderSoftBrush}" BorderThickness="1">
                                 <StackPanel>
                                     <Grid>
@@ -76,7 +76,7 @@
                                     </TextBlock>
                                     <Button Content="{Binding BodyToggleLabel}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="9,4"
                                             Command="{Binding DataContext.ToggleEmailBodyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                    <Border Background="{DynamicResource NekoSurfaceSoftBrush}" BorderBrush="{DynamicResource NekoBorderSoftBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,12,0,0">
+                                    <Border Background="{DynamicResource NekoSurfaceSoftBrush}" BorderBrush="{DynamicResource NekoBorderSoftBrush}" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,12,0,0">
                                         <StackPanel>
                                             <TextBlock Text="MEETING AVAILABILITY" Foreground="{DynamicResource NekoSpiritPurpleBrush}" FontWeight="Bold"/>
                                             <TextBlock Text="Choose the requested day and duration. Guardian ranks genuine free working-time slots from Outlook." Style="{DynamicResource NekoMutedText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
@@ -94,7 +94,7 @@
                                             <TextBlock Text="{Binding MeetingTimePreference, StringFormat=Detected preference: {0}}" Foreground="{DynamicResource NekoMutedTextBrush}" Margin="0,2,0,0"/>                                            <TextBlock Text="{Binding MeetingSuggestions}" Visibility="{Binding MeetingSuggestions, Converter={StaticResource StringToVisibilityConverter}}" Foreground="{DynamicResource NekoSuccessBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                         </StackPanel>
                                     </Border>
-                                    <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="10" Padding="12" Margin="0,12,0,0">
+                                    <Border Background="{DynamicResource NekoSurfaceSoftBrush}" CornerRadius="4" Padding="12" Margin="0,12,0,0">
                                         <StackPanel>
                                             <TextBlock Text="{Binding Reason}" Foreground="{DynamicResource NekoMutedTextBrush}" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding SuggestedAction, StringFormat=GUARDIAN: {0}}" Foreground="{DynamicResource NekoAccentBrush}" FontWeight="SemiBold" Margin="0,4,0,0"/>

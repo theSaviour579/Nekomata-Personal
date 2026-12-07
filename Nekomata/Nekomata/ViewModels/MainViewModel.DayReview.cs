@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -232,7 +233,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void PlanTomorrowFromReview()
     {
-        try { SaveWrapUp(false); File.WriteAllText(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O")); }
+        try { SaveWrapUp(false); MarkerFiles.TryCreate(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O")); }
         catch (Exception ex) { WrapUpStatus = "Could not save: " + ex.Message; return; }
         DayReviewVisible = false;
         WorkspaceMode = Models.Workspace.WorkspaceMode.Calendar;
@@ -247,7 +248,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void ReviewDayOutcomes()
     {
-        try { SaveWrapUp(false); File.WriteAllText(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O")); }
+        try { SaveWrapUp(false); MarkerFiles.TryCreate(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O")); }
         catch (Exception ex) { WrapUpStatus = "Could not save: " + ex.Message; return; }
         DayReviewVisible = false;
         WorkspaceMode = Models.Workspace.WorkspaceMode.Diagnostics;
@@ -259,8 +260,7 @@ public partial class MainViewModel
         try { SaveWrapUp(false); }
         catch (Exception ex) { WrapUpStatus = "Could not save: " + ex.Message; return; }
         DayReviewVisible = false;
-        Directory.CreateDirectory(Path.GetDirectoryName(DayReviewDismissedPath)!);
-        File.WriteAllText(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O"));
+        MarkerFiles.TryCreate(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O")); // A1.2: atomic, never half-written
     }
 
     [RelayCommand]
@@ -285,8 +285,7 @@ public partial class MainViewModel
                 BusinessValue = Analytics.BusinessValueDeliveredToday, Outcome = "Day captured"
             });
             SaveWrapUp(true);
-            Directory.CreateDirectory(Path.GetDirectoryName(DayReviewDismissedPath)!);
-            File.WriteAllText(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O"));
+            MarkerFiles.TryCreate(DayReviewDismissedPath, DateTimeOffset.Now.ToString("O")); // A1.2: atomic, never half-written
             DayReviewVisible = false;
         }
         catch (Exception ex) { WrapUpStatus = "Wrap-up could not be completed: " + ex.Message; }

@@ -109,12 +109,25 @@ public partial class MainViewModel
                 break;
             case "none":
                 break;
+                case "focus_block":
+                    ShowPaletteResponse(item.Detail);
+                    break;
             case "setup_check":
                 await SetupCheckAsync();
                 break;
             case "job_health":
                 await JobHealthReportAsync();
                 break;
+                case "escalation":
+                    await DraftVoiceReplyAsync(item.ContextId, "acknowledge the wait and their frustration without being defensive, apologise once, " +
+                        "say exactly what happens next and when they'll hear back; short and warm");
+                    break;
+                case "leave_handover":
+                    await PrepareHandoverAsync(item.ContextId);
+                    break;
+                case "week_ahead":
+                    ShowPaletteResponse(item.Detail);
+                    break;
             case "week_review":
                 ShowWeekReview();
                 break;
@@ -229,6 +242,7 @@ public partial class MainViewModel
             PreferenceAdjustment = InterruptionPreferenceFor(source, actionKind)
         }, now);
         routing = ApplyOffHours(routing, key, severity, title);
+        routing = ApplyQuietSources(routing, source, severity);
         if (routing.Route == GuardianInterruptionRoute.Suppress)
         {
             var suppressed = AttentionItems.FirstOrDefault(item => item.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
@@ -295,12 +309,15 @@ public partial class MainViewModel
         };
         AttentionItems.Insert(0, item);
         if (item.InterruptionRoute == GuardianInterruptionRoute.Immediate) RememberInterruption(item);
+        // Shown = it actually appeared in Needs you (routed now and needing his judgement); the scorecard and the
+        // noise check count only what he could have seen.
+        var shown = item.InterruptionRoute == GuardianInterruptionRoute.Immediate && item.RequiresHumanJudgement;
         _ = RecordWorkdayEventAsync(new Nekomata.Models.Guardian.WorkdayEvent
         {
             EventType = "AttentionRequired", Category = source, Title = "Attention required",
             Narrative = $"{title}. {detail} Route: {routing.Route}. {routing.Explanation}", ExternalId = contextId ?? key,
             Significance = severity.Equals("Critical", StringComparison.OrdinalIgnoreCase) ? 90 : 65,
-            Metadata = JsonSerializer.Serialize(new { routing.Route, routing.PriorityScore, routing.ConfidencePercent, routing.Evidence })
+            Metadata = JsonSerializer.Serialize(new { routing.Route, routing.PriorityScore, routing.ConfidencePercent, routing.Evidence, Shown = shown })
         });
         SaveAttentionItems();
         RaiseAttentionSummaryChanged();
@@ -468,33 +485,26 @@ public partial class MainViewModel
         "Nekomata Personal",
         "attention-items.json");
 
-    private static string ResolvedAttentionStorePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "resolved-attention-keys.json");
-
+    // resolved-attention-keys.json (A1.2) goes through HandledState.ResolvedAttention: each resolution is merged into the
+    // latest file atomically. If the file can't be read it is kept and reported once, resolutions are remembered in memory
+    // for this session only, and nothing overwrites the file (some resolved items may come back after a restart).
     private void RememberResolvedAttention(string key)
     {
-        _resolvedAttentionKeys[key] = DateTimeOffset.Now;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(ResolvedAttentionStorePath)!);
-            var retained = _resolvedAttentionKeys.Where(x => x.Value > DateTimeOffset.Now.AddDays(-30))
-                .ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
-            File.WriteAllText(ResolvedAttentionStorePath, JsonSerializer.Serialize(retained));
-        }
-        catch (Exception ex) { Debug.WriteLine("Could not persist resolved attention evidence: " + ex); }
+        var now = DateTimeOffset.Now;
+        _resolvedAttentionKeys[key] = now;
+        try { HandledState.ResolvedAttention.Record(key, now); }
+        catch (Exception ex) { Debug.WriteLine("Could not persist resolved attention evidence: " + ex.GetType().Name); }
     }
 
     private void LoadResolvedAttentionKeys()
     {
         try
         {
-            if (!File.Exists(ResolvedAttentionStorePath)) return;
-            _resolvedAttentionKeys = JsonSerializer.Deserialize<Dictionary<string, DateTimeOffset>>(
-                File.ReadAllText(ResolvedAttentionStorePath)) ?? new(StringComparer.OrdinalIgnoreCase);
-            _resolvedAttentionKeys = _resolvedAttentionKeys.Where(x => x.Value > DateTimeOffset.Now.AddDays(-30))
-                .ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
+            var snapshot = HandledState.ResolvedAttention.Load();
+            // Unreadable: start empty in memory (as before) but the file is kept, quarantined and reported, never overwritten.
+            _resolvedAttentionKeys = snapshot.Keys;
         }
-        catch (Exception ex) { Debug.WriteLine("Could not load resolved attention evidence: " + ex); }
+        catch (Exception ex) { Debug.WriteLine("Could not load resolved attention evidence: " + ex.GetType().Name); }
     }
 
     private void RecordAttentionResolution(GuardianAttentionItem item) => _ = RecordWorkdayEventAsync(new Nekomata.Models.Guardian.WorkdayEvent

@@ -74,10 +74,10 @@ public partial class MainViewModel
             }
             else
             {
-                // First run: centred along the top edge of the primary work area.
+                // First run: the top-right corner of the primary work area.
                 _hudWindow.WindowStartupLocation = WindowStartupLocation.Manual;
-                _hudWindow.Top = area.Top;
-                _hudWindow.Loaded += (_, _) => _hudWindow!.Left = area.Left + (area.Width - _hudWindow.ActualWidth) / 2;
+                _hudWindow.Top = area.Top + 12;
+                _hudWindow.Left = area.Right - _hudWindow.Width - 12;
             }
             _hudWindow.Closed += (_, _) => { _hudWindow = null; _hudTimer.Stop(); };
             _hudWindow.Show();

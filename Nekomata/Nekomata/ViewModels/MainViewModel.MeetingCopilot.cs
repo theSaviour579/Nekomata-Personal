@@ -36,12 +36,13 @@ public partial class MainViewModel
     private void InitialiseMeetingCopilot()
     {
         _meetingCopilotTimer.Tick += (_, _) => _ = EvaluateSpokenMeetingBriefAsync();
+        _meetingCopilotTimer.Tick += (_, _) => EvaluateMeetingNudge();
         _meetingCopilotTimer.Start();
     }
 
     private async Task EvaluateSpokenMeetingBriefAsync()
     {
-        if (_meetingBriefSpeaking || !GuardianVoiceEnabled || !CalendarLoaded || _conversationActive) return;
+        if (_meetingBriefSpeaking || !GuardianVoiceEnabled || !CalendarLoaded || _conversationActive || !FeatureOn("spoken-meeting-brief")) return;
         var now = DateTimeOffset.Now;
         var meeting = CalendarEvents
             .Where(x => MeetingPreparationPolicy.IsDue(x, now) && x.Start - now <= SpokenBriefLead)

@@ -52,6 +52,7 @@ public partial class MainViewModel
     [ObservableProperty] private bool hasHomeNowProgress;
     [ObservableProperty] private string homeNowPrimaryLabel = "Plan my day";
     [ObservableProperty] private bool homeNowCanPush;
+    [ObservableProperty] private bool homeNowCanMarkDone;
     [ObservableProperty] private string homeNowNext = "";
     [ObservableProperty] private string homeTimelineSummary = "";
     [ObservableProperty] private bool homeOnPlan = true;
@@ -71,6 +72,15 @@ public partial class MainViewModel
     public ObservableCollection<HomeTimelineItem> HomeTimeline { get; } = [];
     public ObservableCollection<HomeNeedItem> HomeNeeds { get; } = [];
     public ObservableCollection<HomeDoneItem> HomeDone { get; } = [];
+    // The home page shows three of today's done items until "Show all" is pressed.
+    [ObservableProperty] private bool homeDoneShowAll;
+    public IEnumerable<HomeDoneItem> HomeDoneShown => HomeDoneShowAll ? HomeDone : HomeDone.Take(3);
+    public bool HomeDoneHasMore => HomeDone.Count > 3;
+    partial void OnHomeDoneShowAllChanged(bool value) => OnPropertyChanged(nameof(HomeDoneShown));
+    [RelayCommand] private void ToggleHomeDoneShowAll() => HomeDoneShowAll = !HomeDoneShowAll;
+    private HomeCarousel? _homeNeedsCarousel, _homeSlipCarousel;
+    public HomeCarousel HomeNeedsCarousel => _homeNeedsCarousel ??= new HomeCarousel(HomeNeeds);
+    public HomeCarousel HomeSlipCarousel => _homeSlipCarousel ??= new HomeCarousel(HomeSlippingItems);
     public ObservableCollection<HomeServiceItem> HomeServices { get; } = [];
     public ObservableCollection<HomeProjectItem> HomeProjects { get; } = [];
 
@@ -108,16 +118,39 @@ public partial class MainViewModel
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess()) { dispatcher.BeginInvoke(() => RecordDone(text)); return; }
+        LoadDoneToday();
         _doneToday.RemoveAll(d => d.At.Date != DateTime.Today);
         _doneToday.Insert(0, new HomeDoneItem(DateTime.Now, text));
         if (_doneToday.Count > 40) _doneToday.RemoveAt(_doneToday.Count - 1);
+        try { SaveJson(DoneTodayPath, _doneToday); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Done list save failed: {ex.Message}"); }
         RefreshHomeDone();
+    }
+
+    // Kept on disk so an update or restart doesn't empty "Done for you today".
+    private static string DoneTodayPath => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", "done-today.json");
+    private bool _doneTodayLoaded;
+
+    private void LoadDoneToday()
+    {
+        if (_doneTodayLoaded) return;
+        _doneTodayLoaded = true;
+        try
+        {
+            var saved = LoadJson<List<HomeDoneItem>>(DoneTodayPath) ?? [];
+            foreach (var item in saved.Where(d => d.At.Date == DateTime.Today && !_doneToday.Contains(d))) _doneToday.Add(item);
+            _doneToday.Sort((a, b) => b.At.CompareTo(a.At));
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Done list load failed: {ex.Message}"); }
     }
 
     private void RefreshHomeDone()
     {
+        LoadDoneToday();
         HomeDone.Clear();
         foreach (var item in _doneToday.Where(d => d.At.Date == DateTime.Today).Take(6)) HomeDone.Add(item);
+        OnPropertyChanged(nameof(HomeDoneShown));
+        OnPropertyChanged(nameof(HomeDoneHasMore));
         var count = _doneToday.Count(d => d.At.Date == DateTime.Today);
         HomeDoneTitle = count == 0 ? "DONE FOR YOU TODAY" : $"DONE FOR YOU TODAY · {count}";
         HomeDoneTotal = count;
@@ -226,6 +259,7 @@ public partial class MainViewModel
         HomeNowNext = next is null ? "" : $"Next: {CleanCalendarObjectiveTitle(next.Subject)} at {next.Start.LocalDateTime:HH:mm}" +
                                           (GuardianVoiceEnabled ? $" · brief at {next.Start.LocalDateTime.AddMinutes(-5):HH:mm}" : "");
         HomeNowCanPush = false;
+        HomeNowCanMarkDone = false;
         HasHomeNowProgress = false;
 
         if (MissionActive && Workspace.CurrentMission is { } mission)
@@ -249,6 +283,16 @@ public partial class MainViewModel
             HasHomeNowProgress = true;
             HomeNowPrimaryLabel = "Start focus";
             HomeNowCanPush = true;
+            HomeNowCanMarkDone = true;
+            if (Nekomata.Core.Guardian.Autopilot.LocationBlocks.IsLocation(running.Subject))
+            {
+                // Where he is, not something to focus on: no focus session, and it ticks itself off at the end.
+                _homeNowKind = "location";
+                HomeNowLabel = "NOW · AWAY";
+                HomeNowDetail = $"Until {running.End.LocalDateTime:HH:mm} · I'll tick it off when it ends";
+                HomeNowPrimaryLabel = "Mark done";
+                HomeNowCanMarkDone = false; // the main button already does it
+            }
             return;
         }
         if (meeting is not null)
@@ -299,6 +343,7 @@ public partial class MainViewModel
         {
             case "mission": ReturnToActiveMission(); break;
             case "block": await StartCurrentBlockAsync(); break;
+            case "location": await MarkCurrentBlockDoneAsync(); break;
             case "meeting": await RunHomeCommandAsync("brief me"); break;
             case "evening": await RunHomeCommandAsync("plan tomorrow"); break;
             default:
@@ -308,6 +353,8 @@ public partial class MainViewModel
         }
         await RefreshHomeAsync();
     }
+
+    [RelayCommand] private async Task HomeMarkDoneAsync() { await MarkCurrentBlockDoneAsync(); await RefreshHomeAsync(); }
 
     [RelayCommand] private async Task HomePushAsync() { await PushCurrentBlockAsync(); await RefreshHomeAsync(); }
 
@@ -326,7 +373,8 @@ public partial class MainViewModel
         HomeNeeds.Clear();
         var now = DateTimeOffset.Now;
         if (_pendingAutonomy is { } pending && pending.Expires > now)
-            HomeNeeds.Add(new HomeNeedItem($"Go-ahead needed to {pending.Description}", "Guardian proposed it and is waiting for you",
+            HomeNeeds.Add(new HomeNeedItem($"Go-ahead needed to {pending.Description}",
+                (_pendingCard is { Why.Length: > 0 } c ? c.Why + " · " : "") + $"Waiting for you until {pending.Expires.LocalDateTime:HH:mm}",
                 "Do it", CyanBrush, new AsyncRelayCommand(() => ConfirmPendingAutonomyAsync("do it"))));
 
         var extras = HomeNeeds.Count;

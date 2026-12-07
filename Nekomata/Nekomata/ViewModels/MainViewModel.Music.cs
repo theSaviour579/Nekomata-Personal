@@ -32,6 +32,19 @@ public partial class MainViewModel
                     SetMusicPlaying(true);
                     await RespondAndSpeakAsync($"Playing {await spotify.PlayAsync()}.");
                     return;
+                case "focus-if-quiet":
+                    // The focus routine ("I need to concentrate"): music already on stays on.
+                    var current = await spotify.GetStateAsync();
+                    if (current.IsPlaying || current.Status.StartsWith("Spotify unavailable", StringComparison.Ordinal))
+                    {
+                        ShowPaletteResponse(current.IsPlaying
+                            ? $"Leaving {(current.Track.StartsWith("Playing", StringComparison.Ordinal) ? "your music" : current.Track)} playing. Say \"play focus music\" to switch."
+                            : "Couldn't check Spotify, so I've left the music alone.");
+                        return;
+                    }
+                    SetMusicPlaying(true);
+                    await RespondAndSpeakAsync($"Playing {await spotify.PlayFocusAsync()}.");
+                    return;
                 case "focus":
                     SetMusicPlaying(true);
                     await RespondAndSpeakAsync($"Playing {await spotify.PlayFocusAsync()}.");

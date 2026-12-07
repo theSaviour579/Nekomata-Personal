@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -38,8 +39,9 @@ public partial class MainViewModel
         var end = settings.GetEnd(now.Date);
         if (now.LocalDateTime < end.AddMinutes(5) || now.LocalDateTime > end.AddHours(5) || File.Exists(HandoffDonePath(now.Date))) return;
         if (_guardianSpeakingDepth > 0 || _conversationActive || DayReviewVisible) return;
-        try { Directory.CreateDirectory(Path.GetDirectoryName(HandoffDonePath(now.Date))!); File.WriteAllText(HandoffDonePath(now.Date), now.ToString("O")); }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Hand-off marker not saved: {ex.Message}"); }
+        // A1.2: created atomically and only if absent, so a second Nekomata can't run the same day's hand-off. As before,
+        // if the marker can't be written at all the hand-off still runs.
+        if (MarkerFiles.TryCreate(HandoffDonePath(now.Date), now.ToString("O")) == MarkerResult.AlreadyExists) return;
         await BuildHandoffAsync(speak: true);
     }
 

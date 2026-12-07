@@ -28,6 +28,8 @@ using Nekomata.Core.Missions.Candidates;
 using Nekomata.Core.Missions.Scoring;
 using Nekomata.Core.Missions.Suggestions;
 using Nekomata.Core.Missions.Suggestions.Rules;
+using Nekomata.Core.Operations;
+using Nekomata.Core.State;
 using Nekomata.Core.Planning;
 using Nekomata.Core.Personalization;
 using Nekomata.Core.Workspace;
@@ -50,10 +52,8 @@ namespace Nekomata.UI;
 
 public partial class App : System.Windows.Application
 {
-    private const string SingleInstanceMutexName = @"Local\NekomataPersonal-5F882F30-5168-4F37-BBAA-2C67C03E7CF8";
     private readonly IHost _host;
-    private readonly Mutex _singleInstanceMutex = new(false, SingleInstanceMutexName);
-    private bool _ownsSingleInstance;
+    private SingleInstanceGuard? _instance;
     private bool _hostStarted;
 
     public App()
@@ -82,6 +82,8 @@ public partial class App : System.Windows.Application
                 services.AddSingleton(context.Configuration.GetSection("Costing").Get<LabourCostSettings>()
                                       ?? new LabourCostSettings());
                 services.AddSingleton(TimeProvider.System);
+                // Start-up orchestration: the database here, the voice, Halo and the Worker from MainViewModel.
+                services.AddSingleton(_ => new StartupReadiness());
 
                 services.AddSingleton<MainWindow>();
                 services.AddSingleton<MainViewModel>();
@@ -181,6 +183,15 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<RoleAlignmentForecastEngine>();
                 services.AddSingleton<CorrectionOutcomeEvaluator>();
                 services.AddSingleton<RolePlanningPolicy>();
+            // Projects and tasks window: the authoritative task, project and open-loop stores; completion keeps the
+            // existing open-loop ingestion.
+            services.AddSingleton(provider => new Nekomata.Core.Workspace.WorkItemService(
+                provider.GetRequiredService<ITaskRepository>(), provider.GetRequiredService<IProjectRepository>(),
+                provider.GetRequiredService<IGuardianOpenLoopRepository>(), provider.GetRequiredService<IGuardianMemoryRepository>(),
+                (id, title) => provider.GetRequiredService<Nekomata.Core.Guardian.OpenLoops.GuardianOpenLoopIngestionService>()
+                    .IngestTaskCompletionAsync(id, title)));
+            services.AddTransient<WorkManagementViewModel>();
+            services.AddTransient<WorkManagementWindow>();
                 services.AddSingleton<Nekomata.Core.Guardian.OpenLoops.GuardianOpenLoopService>();
                 services.AddSingleton<Nekomata.Core.Guardian.OpenLoops.GuardianOpenLoopIngestionService>();
                 services.AddSingleton<Nekomata.Core.Guardian.OpenLoops.GuardianOpenLoopAgeService>();
@@ -197,6 +208,7 @@ public partial class App : System.Windows.Application
                 services.AddSingleton<Nekomata.Core.Guardian.Context.ProjectCommunicationLoopService>();
                 services.AddSingleton<Nekomata.Core.Guardian.Context.TeamsContextEvidenceService>();
                 services.AddSingleton<Nekomata.Core.Guardian.Outcomes.WorkdayJournalService>();
+                services.AddSingleton<Nekomata.Core.Planning.FocusAccountabilityService>();
                 services.AddSingleton<Nekomata.Core.Guardian.Authority.GuardianActionAuthorityEngine>();
                 services.AddSingleton<Nekomata.Core.Guardian.Authority.IGuardianAutoExecutionNotifier,
                     Nekomata.UI.Services.DesktopGuardianAutoExecutionNotifier>();
@@ -267,34 +279,32 @@ public partial class App : System.Windows.Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        Nekomata.UI.Services.CrashLog.Install(this);
-        base.OnStartup(e);
-
-        try
+        // FU10: one desktop per profile, decided before anything starts (the start-up coordinator, the database, state
+        // writes, background jobs). The short wait lets an instance that is closing for an update or deployment finish.
+        // A second launch asks the running one to show its window (a data-less signal, nothing else) and exits.
+        _instance = SingleInstanceGuard.TryAcquire(
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal"),
+            TimeSpan.FromSeconds(2));
+        if (!_instance.IsOwner)
         {
-            _ownsSingleInstance = _singleInstanceMutex.WaitOne(0, false);
-        }
-        catch (AbandonedMutexException)
-        {
-            _ownsSingleInstance = true;
-        }
-
-        if (!_ownsSingleInstance)
-        {
-            MessageBox.Show(
-                "Nekomata Personal is already running. Check the taskbar or notification area for the existing window.",
-                "Nekomata Personal",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            Shutdown();
+            _instance.SignalOwner(TimeSpan.FromSeconds(5));
+            _instance.Dispose();
+            _instance = null;
+            Shutdown(0);
             return;
         }
+        _instance.ListenForActivation(() => Dispatcher.BeginInvoke(ActivateMainWindow));
+
+        Nekomata.UI.Services.CrashLog.Install(this);
+        base.OnStartup(e);
 
         var workspaceReady = true;
         try
         {
             await _host.StartAsync();
             _hostStarted = true;
+            if (_instance.RecoveredFromAbandoned)
+                _host.Services.GetService<ILogger<App>>()?.LogInformation("The previous Nekomata Personal instance didn't release single-instance ownership (it ended or was stopped); ownership recovered.");
 
             var localStore = _host.Services.GetRequiredService<LocalWorkspaceStore>();
             await localStore.EnsureCreatedAsync();
@@ -331,15 +341,27 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void ActivateMainWindow()
+    {
+        if (MainWindow is not { } window) return;
+        if (!window.IsVisible) window.Show();
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        window.Activate();
+        window.Topmost = true;
+        window.Topmost = false;
+        window.Focus();
+    }
+
     protected override async void OnExit(ExitEventArgs e)
     {
         if (_hostStarted)
+        {
+            _host.Services.GetService<StartupReadiness>()?.Dispose();
             await _host.StopAsync();
+        }
         _host.Dispose();
+        _instance?.Dispose(); // released last, on the UI thread that took it
 
-        if (_ownsSingleInstance)
-            _singleInstanceMutex.ReleaseMutex();
-        _singleInstanceMutex.Dispose();
 
         base.OnExit(e);
     }

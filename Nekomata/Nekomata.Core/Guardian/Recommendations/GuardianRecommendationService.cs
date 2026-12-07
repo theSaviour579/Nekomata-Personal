@@ -31,12 +31,14 @@ public class GuardianRecommendationService
                     StringComparison.OrdinalIgnoreCase))
             .Select(BuildProjectRecommendation);
 
+        var now = DateTime.Now;
         var taskRecommendations = workspace.Tasks
             .Where(task =>
                 string.Equals(
                     task.Status,
                     "Open",
                     StringComparison.OrdinalIgnoreCase))
+            .Where(task => Nekomata.Core.Workspace.TaskActionability.Assess(task, now).Actionable)
             .Select(BuildTaskRecommendation);
 
         return projectRecommendations
@@ -239,4 +241,4 @@ public class GuardianRecommendationService
             _ => 0
         };
     }
-}
+}

@@ -1,41 +1,22 @@
-using System.IO;
-using System.Text.Json;
+using Nekomata.Core.State.Ledgers;
 
 namespace Nekomata.UI.ViewModels;
 
-// A tiny per-feature "already handled" list on disk, so background features act on each email, ticket or meeting
-// once, across restarts. Entries older than the retention window are dropped on save.
+// Handled ledgers, seen-lists and Needs-you resolution evidence (A1.2). Background features act on each email, ticket,
+// meeting or note once, across restarts and across desktop processes:
+//   * ids are claimed on disk (an atomic read-modify-write of the latest file) BEFORE the feature acts, and a feature acts
+//     only on what it claimed. A crash after claiming skips the action; it is never repeated. No exactly-once is claimed.
+//   * an unreadable record is never treated as empty: it is kept, quarantined and reported once (Needs you, Job health),
+//     and the feature that depends on it stands down - no automatic action, no notifications - until it is recovered.
+//   * a record that existed before and has disappeared is "lost": reported, then re-established from what is visible now
+//     (everything visible counts as handled), so nothing visible now is repeated; items that arrived meanwhile may be skipped.
+// The files, formats, windows and capacities are those used before A1.2 (docs/architecture/a1-2).
 public partial class MainViewModel
 {
-    private sealed class HandledLedger
-    {
-        public Dictionary<string, DateTimeOffset> Items { get; set; } = new(StringComparer.Ordinal);
-    }
+    private HandledStateStores? _handledState;
+    private HandledStateStores HandledState => _handledState ??= new HandledStateStores(StateRoot, StateHealth);
 
-    private static string LedgerPath(string name) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nekomata Personal", $"{name}.json");
-
-    private static HandledLedger LoadLedger(string name)
-    {
-        try
-        {
-            var path = LedgerPath(name);
-            if (File.Exists(path)) return JsonSerializer.Deserialize<HandledLedger>(File.ReadAllText(path)) ?? new();
-        }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Ledger {name} unreadable: {ex.Message}"); }
-        return new();
-    }
-
-    private static void SaveLedger(string name, HandledLedger ledger, TimeSpan retention)
-    {
-        try
-        {
-            var cutoff = DateTimeOffset.Now - retention;
-            foreach (var key in ledger.Items.Where(kv => kv.Value < cutoff).Select(kv => kv.Key).ToList()) ledger.Items.Remove(key);
-            var path = LedgerPath(name);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(ledger));
-        }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Ledger {name} not saved: {ex.Message}"); }
-    }
+    /// <summary>True when a feature must stand down this run because its record can't be trusted (reported already).</summary>
+    private static bool StandDown(LedgerAvailability availability) =>
+        availability is LedgerAvailability.Unavailable or LedgerAvailability.Busy;
 }

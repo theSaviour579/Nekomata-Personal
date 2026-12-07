@@ -15,9 +15,14 @@ public sealed class CopilotChatService(HttpClient http, IMicrosoftAuthentication
         "Chat.Read", "ChannelMessage.Read.All", "ExternalItem.Read.All"
     ];
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private string? _conversationId;
-    private string? _conversationAccount;
 
+    /// <summary>
+    /// One Copilot conversation per request. Nekomata supplies all the context a request needs (its own chat history,
+    /// calendar, journal, attachments) in the prompt itself. Reusing one Copilot conversation for everything meant every
+    /// chat turn, briefing, draft, routing check and diagnostic landed in the same thread: Copilot then saw each exchange
+    /// twice (once in its own history, once in Nekomata's prompt) alongside unrelated background prompts, and echoed
+    /// earlier answers back. That was the cause of the repeated replies in Personal 0.6.x.
+    /// </summary>
     public async Task<string> AskAsync(string prompt, bool webSearchEnabled, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(prompt)) throw new ArgumentException("A message is required.", nameof(prompt));
@@ -25,18 +30,14 @@ public sealed class CopilotChatService(HttpClient http, IMicrosoftAuthentication
         try
         {
             var token = await authentication.GetTokenForScopesAsync(RequiredScopes, cancellationToken);
-            if (!string.Equals(_conversationAccount, token.AccountName, StringComparison.OrdinalIgnoreCase))
-            {
-                _conversationId = null;
-                _conversationAccount = token.AccountName;
-            }
-            _conversationId ??= await CreateConversationAsync(token.AccessToken, cancellationToken);
-            var response = await SendAsync(_conversationId, token.AccessToken, prompt, webSearchEnabled, cancellationToken);
+            var conversationId = await CreateConversationAsync(token.AccessToken, cancellationToken);
+            var response = await SendAsync(conversationId, token.AccessToken, prompt, webSearchEnabled, cancellationToken);
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
+                // The new conversation wasn't found yet (the preview service can lag): one fresh attempt, then report.
                 response.Dispose();
-                _conversationId = await CreateConversationAsync(token.AccessToken, cancellationToken);
-                response = await SendAsync(_conversationId, token.AccessToken, prompt, webSearchEnabled, cancellationToken);
+                conversationId = await CreateConversationAsync(token.AccessToken, cancellationToken);
+                response = await SendAsync(conversationId, token.AccessToken, prompt, webSearchEnabled, cancellationToken);
             }
             using (response)
             {
@@ -59,8 +60,7 @@ public sealed class CopilotChatService(HttpClient http, IMicrosoftAuthentication
         try
         {
             var token = await authentication.GetTokenForScopesAsync(RequiredScopes, cancellationToken);
-            _conversationAccount = token.AccountName;
-            _conversationId = await CreateConversationAsync(token.AccessToken, cancellationToken);
+            await CreateConversationAsync(token.AccessToken, cancellationToken);
         }
         finally { _gate.Release(); }
     }

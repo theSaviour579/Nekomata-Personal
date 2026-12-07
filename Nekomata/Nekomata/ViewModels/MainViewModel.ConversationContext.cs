@@ -17,8 +17,13 @@ public partial class MainViewModel
     private static readonly TimeSpan LastSurfacedEntityTimeout = TimeSpan.FromMinutes(10);
     private GuardianLastSurfacedEntity? _lastSurfacedEntity;
 
-    private void TrackSurfacedEntity(string entityType, string key, string label, string sourceAction, string explanation = "") =>
+    private void TrackSurfacedEntity(string entityType, string key, string label, string sourceAction, string explanation = "")
+    {
         _lastSurfacedEntity = new(entityType, key, label, sourceAction, explanation, DateTimeOffset.Now);
+        // Also the current subject of the context thread (MainViewModel.ContextThread.cs), so "this" can mean it too.
+        if (entityType == "AttentionItem")
+            PushSubject(Nekomata.Core.Guardian.Context.Subject.Create(Nekomata.Core.Guardian.Context.SubjectKind.Attention, $"attention:{key}", label, "", DateTimeOffset.Now, sourceAction));
+    }
 
     // Bare follow-ups ("why?", "why is that first?") land here. The guardrail the user
     // asked for: never guess. If nothing was surfaced recently, or the thing that was

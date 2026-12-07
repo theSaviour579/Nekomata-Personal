@@ -50,6 +50,44 @@ public sealed class AnticipatedActionWorkflowServiceTests
         Assert.Contains(events.Items, x => x.EventType == "AnticipatedActionSendFailed" && x.Outcome == "Approved");
     }
 
+    [Fact]
+    public async Task Send_from_the_web_is_refused_and_nothing_is_sent()
+    {
+        var action = Prepared();
+        action.Status = AnticipatedActionStatus.Approved;
+        var workspace = new NekomataWorkspace { AnticipatedActions = [action] };
+        var graph = new FakeGraph();
+        var conversation = new Nekomata.Core.Guardian.GuardianConversationService(null!, null!,
+            anticipatedActionWorkflowService: new AnticipatedActionWorkflowService(graph, new WorkdayJournalService(new FakeEvents())));
+
+        foreach (var message in new[] { "send approved Teams responses", "approve prepared Teams responses" })
+        {
+            var response = await conversation.AskAsync(new Nekomata.Core.Guardian.GuardianConversationRequest
+            { UserMessage = message, Workspace = workspace, CurrentTime = DateTime.Now, Remote = true });
+            Assert.EndsWith("Refused", response.ActionType);
+        }
+        Assert.Empty(graph.Sent);
+        Assert.Equal(AnticipatedActionStatus.Approved, action.Status);
+
+        // At the desk the same words send (they used to reach the approve handler: "approved" contains "approve").
+        var local = await conversation.AskAsync(new Nekomata.Core.Guardian.GuardianConversationRequest
+        { UserMessage = "send approved Teams responses", Workspace = workspace, CurrentTime = DateTime.Now });
+        Assert.DoesNotContain("Refused", local.ActionType ?? "");
+        Assert.Single(graph.Sent);
+        Assert.Equal(AnticipatedActionStatus.Sent, action.Status);
+    }
+
+    [Theory]
+    [InlineData("send approved Teams responses", false, true)]
+    [InlineData("Send the approved Teams replies", false, true)]
+    [InlineData("approve the prepared Teams responses", true, false)]
+    [InlineData("approve anticipated actions", true, false)]
+    public void Send_and_approve_phrases_reach_their_own_handler(string message, bool approve, bool send)
+    {
+        Assert.Equal(approve, AnticipatedActionWorkflowService.IsApproveCommand(message));
+        Assert.Equal(send, AnticipatedActionWorkflowService.IsSendCommand(message));
+    }
+
     private static AnticipatedAction Prepared() => new()
     {
         Id = Guid.NewGuid(), SourceEventId = Guid.NewGuid(), ProposedAction = "PrepareMeetingReply",

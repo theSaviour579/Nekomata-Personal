@@ -32,7 +32,7 @@
                     Background="{DynamicResource NekoHeaderGradientBrush}"
                     BorderBrush="{DynamicResource NekoSpiritPurpleBrush}"
                     BorderThickness="1"
-                    CornerRadius="22"
+                    CornerRadius="4"
                     Padding="26">
 
                 <Grid>
@@ -71,7 +71,7 @@
                             <Border Background="{DynamicResource NekoSurfaceAltBrush}"
                                     BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="7"
+                                    CornerRadius="4"
                                     Padding="8,4"
                                     Margin="0,0,8,0">
 
@@ -85,7 +85,7 @@
                             <Border Background="{DynamicResource NekoSurfaceAltBrush}"
                                     BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="7"
+                                    CornerRadius="4"
                                     Padding="8,4">
 
                                 <TextBlock Text="{Binding MissionAnalysisMission.Status}"
@@ -108,7 +108,7 @@
                             Background="{DynamicResource NekoSurfaceBrush}"
                             BorderBrush="{DynamicResource NekoBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="16"
+                            CornerRadius="4"
                             Padding="18"
                             VerticalAlignment="Center">
 
@@ -145,7 +145,7 @@
                 <Border Background="{DynamicResource NekoSurfaceBrush}"
                         BorderBrush="{DynamicResource NekoBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="15"
+                        CornerRadius="4"
                         Padding="17"
                         Margin="0,0,10,0">
 
@@ -173,7 +173,7 @@
                 <Border Background="{DynamicResource NekoSurfaceBrush}"
                         BorderBrush="{DynamicResource NekoBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="15"
+                        CornerRadius="4"
                         Padding="17"
                         Margin="0,0,10,0">
 
@@ -202,7 +202,7 @@
                 <Border Background="{DynamicResource NekoSurfaceBrush}"
                         BorderBrush="{DynamicResource NekoBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="15"
+                        CornerRadius="4"
                         Padding="17"
                         Margin="0,0,10,0">
 
@@ -230,7 +230,7 @@
                 <Border Background="{DynamicResource NekoSurfaceBrush}"
                         BorderBrush="{DynamicResource NekoBorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="15"
+                        CornerRadius="4"
                         Padding="17">
 
                     <StackPanel>
@@ -276,7 +276,7 @@
             Background="{DynamicResource NekoCardGradientBrush}"
             BorderBrush="{DynamicResource NekoBorderBrush}"
             BorderThickness="1"
-            CornerRadius="18"
+            CornerRadius="4"
             Padding="20">
 
                     <StackPanel>
@@ -300,7 +300,7 @@
                             Background="{DynamicResource NekoSurfaceAltBrush}"
                             BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                             BorderThickness="1"
-                            CornerRadius="10">
+                            CornerRadius="4">
 
                                         <StackPanel>
 
@@ -318,7 +318,7 @@
                                                 <Border
                                         HorizontalAlignment="Right"
                                         Background="{DynamicResource NekoSpiritPurpleBrush}"
-                                        CornerRadius="12"
+                                        CornerRadius="4"
                                         Padding="10,2">
 
                                                     <TextBlock
@@ -408,7 +408,7 @@
             Background="{DynamicResource NekoCardGradientBrush}"
             BorderBrush="{DynamicResource NekoBorderBrush}"
             BorderThickness="1"
-            CornerRadius="18"
+            CornerRadius="4"
             Padding="20">
 
                     <StackPanel>
@@ -433,7 +433,7 @@
                             Background="{DynamicResource NekoSurfaceAltBrush}"
                             BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                             BorderThickness="1"
-                            CornerRadius="10">
+                            CornerRadius="4">
 
                                         <StackPanel>
 
@@ -441,7 +441,7 @@
 
                                                 <Border
                                         Background="{DynamicResource NekoAccentBrush}"
-                                        CornerRadius="8"
+                                        CornerRadius="4"
                                         Padding="6,2"
                                         DockPanel.Dock="Left">
 
@@ -554,7 +554,7 @@
                     Background="{DynamicResource NekoCardGradientBrush}"
                     BorderBrush="{DynamicResource NekoAccentBrush}"
                     BorderThickness="1"
-                    CornerRadius="18"
+                    CornerRadius="4"
                     Padding="20">
 
                 <Border.Style>
@@ -606,7 +606,7 @@
 
                         <Border Grid.Column="0"
             Padding="16"
-            CornerRadius="12"
+            CornerRadius="4"
             Background="{DynamicResource NekoSurfaceAltBrush}"
             BorderBrush="{DynamicResource NekoBorderSoftBrush}"
             BorderThickness="1">
@@ -641,7 +641,7 @@
 
                         <Border Grid.Column="2"
             Padding="16"
-            CornerRadius="12"
+            CornerRadius="4"
             Background="{DynamicResource NekoSurfaceAltBrush}"
             BorderBrush="{DynamicResource NekoBorderSoftBrush}"
             BorderThickness="1">
@@ -695,7 +695,7 @@
                         </StackPanel>
 
                     </Grid>
-                    <Border Background="{DynamicResource NekoSurfaceAltBrush}" BorderBrush="{DynamicResource NekoSpiritPurpleBrush}" BorderThickness="1" CornerRadius="11" Padding="14" Margin="0,0,0,16">
+                    <Border Background="{DynamicResource NekoSurfaceAltBrush}" BorderBrush="{DynamicResource NekoSpiritPurpleBrush}" BorderThickness="1" CornerRadius="4" Padding="14" Margin="0,0,0,16">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <StackPanel>
@@ -720,7 +720,7 @@
 
                                 <Border Margin="0,0,0,10"
                                         Padding="13"
-                                        CornerRadius="10"
+                                        CornerRadius="4"
                                         Background="{DynamicResource NekoSurfaceAltBrush}"
                                         BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                                         BorderThickness="1">
@@ -854,7 +854,7 @@
                     <Border Background="{DynamicResource NekoSurfaceAltBrush}"
                             BorderBrush="{DynamicResource NekoBorderBrush}"
                             BorderThickness="1"
-                            CornerRadius="11"
+                            CornerRadius="4"
                             Padding="15"
                             Margin="0,8,0,0">
 
@@ -894,7 +894,7 @@
                                 Background="{DynamicResource NekoSurfaceAltBrush}"
                                 BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                                 BorderThickness="1"
-                                CornerRadius="12"
+                                CornerRadius="4"
                                 Padding="15">
 
                             <StackPanel>
@@ -972,7 +972,7 @@
                                 Background="{DynamicResource NekoSurfaceAltBrush}"
                                 BorderBrush="{DynamicResource NekoBorderSoftBrush}"
                                 BorderThickness="1"
-                                CornerRadius="12"
+                                CornerRadius="4"
                                 Padding="15">
 
                             <StackPanel>
@@ -1053,7 +1053,7 @@
                     <Border Background="{DynamicResource NekoHeaderGradientBrush}"
         BorderBrush="{DynamicResource NekoAccentBrush}"
         BorderThickness="1"
-        CornerRadius="14"
+        CornerRadius="4"
         Padding="20"
         Margin="0,20,0,0">
 
@@ -1072,7 +1072,7 @@
                             <Border Grid.Column="0"
                 Width="48"
                 Height="48"
-                CornerRadius="24"
+                CornerRadius="4"
                 Background="{DynamicResource NekoSurfaceAltBrush}"
                 BorderBrush="{DynamicResource NekoAccentBrush}"
                 BorderThickness="1"

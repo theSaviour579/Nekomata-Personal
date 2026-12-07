@@ -45,6 +45,29 @@ public sealed class CopilotChatServiceTests
             });
     }
 
+    [Fact]
+    public async Task Each_request_gets_its_own_conversation_so_earlier_answers_are_not_echoed()
+    {
+        var created = 0;
+        var chats = new List<string>();
+        var service = Create(new RecordingAuthentication(), request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/conversations", StringComparison.Ordinal))
+                return Json($"{{\"id\":\"conversation-{++created}\"}}");
+            chats.Add(path);
+            return Json("{\"messages\":[{\"text\":\"question\"},{\"text\":\"answer\"}]}");
+        });
+
+        await service.AskAsync("First question", false, TestContext.Current.CancellationToken);
+        await service.AskAsync("Draft a reply to Sam", false, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, created);
+        Assert.Collection(chats,
+            path => Assert.EndsWith("/copilot/conversations/conversation-1/chat", path),
+            path => Assert.EndsWith("/copilot/conversations/conversation-2/chat", path));
+    }
+
     private static CopilotChatService Create(IMicrosoftAuthenticationService authentication,
         Func<HttpRequestMessage, HttpResponseMessage> responder) =>
         new(new HttpClient(new Handler(responder)) { BaseAddress = new Uri("https://graph.microsoft.com/beta/") }, authentication);

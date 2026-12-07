@@ -14,6 +14,9 @@ public class NekomataWorkspace
     public DateTime GeneratedAt { get; set; } = DateTime.Now;
 
     public List<NekomataTask> Tasks { get; set; } = [];
+
+    /// <summary>Open tasks the actionability gate kept out of planning this time, each with why and the next step.</summary>
+    public List<PlanningExclusion> PlanningExclusions { get; set; } = [];
     public List<NekomataProject> Projects { get; set; } = [];
     public List<BusinessMetric> BusinessMetrics { get; set; } = [];
 
@@ -59,3 +62,6 @@ public class NekomataWorkspace
     public List<ScheduledIntervention> ScheduledInterventions { get; set; } = [];
     public PredictionCalibrationSummary PredictionCalibration { get; set; } = new();
 }
+
+/// <summary>A task left out of planning: its state, why, and what would make it actionable.</summary>
+public sealed record PlanningExclusion(long TaskId, string Title, string State, string Reason, string NextStep, bool FollowUpScheduled);

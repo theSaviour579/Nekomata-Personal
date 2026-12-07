@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Nekomata.Core.Guardian.Anticipation;
 using Nekomata.Core.Guardian.OpenLoops;
 using Nekomata.Integrations.MicrosoftGraph.Mail;
+using Nekomata.Integrations.MicrosoftGraph.Models;
 using Nekomata.Models.Planning;
 
 namespace Nekomata.UI.ViewModels;
@@ -33,16 +34,8 @@ public partial class MainViewModel
                 var existing = AttentionItems.FirstOrDefault(x => x.Key == key);
                 if (existing == null)
                 {
-                    var prepared = Workspace.AnticipatedActions.FirstOrDefault(x => x.TriggerKey == meeting.Id && x.ProposedAction == "PrepareMeetingContext" && x.ExpiresAt > now);
-                    var lines = new List<string> { $"{meeting.Subject}\n{meeting.Start.LocalDateTime:ddd HH:mm}–{meeting.End.LocalDateTime:HH:mm}",
-                        "Participants: " + string.Join(", ", meeting.Attendees),
-                        string.IsNullOrWhiteSpace(prepared?.PreparedContent) ? "No established work-thread context is available. Possible matches are labelled below." : "EXISTING PREPARATION · VERIFY AGAINST SOURCES\n" + prepared.PreparedContent };
-                    var brief = await GatherMeetingBriefAsync(meeting);
-                    lines.AddRange(brief.Lines);
-                    if (meeting.Start <= DateTimeOffset.Now || !CalendarEvents.Any(x => MeetingPreparationPolicy.Key(x) == key)) continue;
-                    RaiseAttention(key, "Meeting preparation", "Info", $"Prepare for {meeting.Subject}", string.Join("\n\n", lines), "meeting_preparation", meeting.Id, expiresAt: meeting.Start);
-                    existing = AttentionItems.FirstOrDefault(x => x.Key == key);
-                    if (existing != null) { existing.MeetingSources = brief.Sources; SaveAttentionItems(); }
+                    existing = await PrepareMeetingBriefAsync(meeting, key);
+                    if (existing == null) continue;
                 }
                 if (existing is { IsActive: true, MeetingPromptShown: false } && _meetingPreparationWindow == null && _preflightWindow == null && !DayReviewVisible && !MissionActive &&
                     !CalendarEvents.Any(x => x.Start <= DateTimeOffset.Now && x.End > DateTimeOffset.Now))
@@ -54,6 +47,27 @@ public partial class MainViewModel
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Meeting preparation failed: " + ex); }
         finally { _meetingPreparationBusy = false; }
+    }
+
+    /// <summary>
+    /// Builds the meeting brief and raises it as a Needs-you item (or returns the existing one). Used five minutes before
+    /// the meeting and, on demand, when the user opens FULL BRIEF from the Home card sooner.
+    /// </summary>
+    private async Task<GuardianAttentionItem?> PrepareMeetingBriefAsync(CalendarEvent meeting, string key)
+    {
+        if (AttentionItems.FirstOrDefault(x => x.Key == key) is { } already) return already;
+        var now = DateTimeOffset.Now;
+        var prepared = Workspace.AnticipatedActions.FirstOrDefault(x => x.TriggerKey == meeting.Id && x.ProposedAction == "PrepareMeetingContext" && x.ExpiresAt > now);
+        var lines = new List<string> { $"{meeting.Subject}\n{meeting.Start.LocalDateTime:ddd HH:mm}–{meeting.End.LocalDateTime:HH:mm}",
+            "Participants: " + string.Join(", ", meeting.Attendees.Select(a => MeetingAttendee.Parse(a).Display)),
+            string.IsNullOrWhiteSpace(prepared?.PreparedContent) ? "No established work-thread context is available. Possible matches are labelled below." : "EXISTING PREPARATION · VERIFY AGAINST SOURCES\n" + prepared.PreparedContent };
+        var brief = await GatherMeetingBriefAsync(meeting);
+        lines.AddRange(brief.Lines);
+        if (meeting.End <= DateTimeOffset.Now || !CalendarEvents.Any(x => MeetingPreparationPolicy.Key(x) == key)) return null;
+        RaiseAttention(key, "Meeting preparation", "Info", $"Prepare for {meeting.Subject}", string.Join("\n\n", lines), "meeting_preparation", meeting.Id, expiresAt: meeting.Start);
+        var item = AttentionItems.FirstOrDefault(x => x.Key == key);
+        if (item != null) { item.MeetingSources = brief.Sources; SaveAttentionItems(); }
+        return item;
     }
 
     private void ShowMeetingPreparation(GuardianAttentionItem item)

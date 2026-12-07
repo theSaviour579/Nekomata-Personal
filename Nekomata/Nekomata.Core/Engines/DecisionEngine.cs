@@ -7,7 +7,8 @@ public class DecisionEngine : IDecisionEngine
 {
     public NekomataWorkspace Analyse(NekomataWorkspace workspace)
     {
-        var task = workspace.Tasks.FirstOrDefault();
+        var now = DateTime.Now;
+        var task = workspace.Tasks.FirstOrDefault(x => Nekomata.Core.Workspace.TaskActionability.Assess(x, now).Actionable);
 
         if (task == null)
             return workspace;

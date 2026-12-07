@@ -62,11 +62,12 @@ public class GuardianConversationService
         if (GuardianAnticipationCommandIntent.IsQueueQuery(intentMessage))
             return AnswerAnticipationQuery(request.Workspace, request.CurrentTime);
         if (_anticipatedActionWorkflowService is not null && AnticipatedActionWorkflowService.IsApproveCommand(intentMessage))
-            return await ApproveAnticipatedActionsAsync(request);
+            return request.Remote ? RemoteRefusal("AnticipatedActionsApproved") : await ApproveAnticipatedActionsAsync(request);
         if (_anticipatedActionWorkflowService is not null && AnticipatedActionWorkflowService.IsSendCommand(intentMessage))
-            return await SendAnticipatedActionsAsync(request);
+            return request.Remote ? RemoteRefusal("AnticipatedActionsSent") : await SendAnticipatedActionsAsync(request);
         if (_loopClosureService is not null && GuardianLoopClosureService.IsClosureCommand(intentMessage))
         {
+            if (request.Remote) return RemoteRefusal("OpenLoopClosed");
             var now = new DateTimeOffset(request.CurrentTime, TimeZoneInfo.Local.GetUtcOffset(request.CurrentTime));
             var result = await _loopClosureService.CancelDraftAndResolveAsync(GuardianLoopClosureService.ExtractTarget(intentMessage), now);
             return new GuardianActionResponse { ActionType = "OpenLoopClosed", Message = result.Message };
@@ -81,9 +82,9 @@ public class GuardianConversationService
         if (threadAnswer is not null) return threadAnswer;
 
         if (_chaseWorkflowService is not null && GuardianOpenLoopCommandIntent.IsApproveChases(intentMessage))
-            return await ApproveChasesAsync(request);
+            return request.Remote ? RemoteRefusal("ChasesApproved") : await ApproveChasesAsync(request);
         if (_chaseWorkflowService is not null && GuardianOpenLoopCommandIntent.IsSendChases(intentMessage))
-            return await SendChasesAsync(request);
+            return request.Remote ? RemoteRefusal("ChasesSent") : await SendChasesAsync(request);
 
         if (_chasePreparationService is not null && GuardianOpenLoopCommandIntent.IsPrepareChases(intentMessage))
             return await PrepareChasesAsync(request);
@@ -143,6 +144,8 @@ Populate "changes" whenever you recommend modifying projects, tasks, missions, w
 
 For an existing task change, use EntityType "Task", EntityId as the exact Task ID from OPEN TASKS, and Property "Status". NewValue must be exactly "Completed", "Cancelled", or "Open"; put explanatory context in Reason, never in NewValue. Never claim a task cannot be changed when its Task ID is supplied.
 
+For an existing project change, use EntityType "Project", EntityId as the exact Project ID from the projects list, and Property "Status", "NextAction" or "Priority". Status NewValue must be exactly "Active", "On Hold", "Completed" or "Cancelled"; put the reason (for example "awaiting the new server") in Reason, and if it should come back when something happens, also propose a NextAction change saying what it is waiting for. NextAction NewValue is the new next-action text. Never claim a project cannot be changed when its Project ID is supplied.
+
 Calendar operations are explicit proposals. Use EntityType "Calendar".
 To create a block, use Property "CreateFocusBlock", EntityId as the related task ID or 0, OldValue empty, and NewValue exactly "ISO_START|ISO_END|TITLE".
 To move an existing block, use Property "MoveNekomataBlock", EntityId 0, OldValue as the exact calendar event ID, and NewValue exactly "ISO_START|ISO_END".
@@ -151,7 +154,7 @@ The calendar snapshot is authoritative. Never merge events, extend their times, 
 When the user asks to plan one or more covered dates, calculate gaps separately for each DATE section and propose concrete Calendar changes immediately. Calendar events override the default lunch window. Never invent a free period or say a covered date cannot be seen. If a covered date has no events, treat the working day as open. Use a reasonable close-of-work assumption when a demo-ready time is unspecified, state that assumption, and do not ask an avoidable follow-up question. The conversational message and every structured change must use identical times.
 Use exact local ISO timestamps with an offset in the structured changes only. In "message", never write ISO timestamps: write times as people do, e.g. "Wed 4 Nov, 09:00–11:00". If the user has not supplied enough scheduling detail, ask a question instead of guessing.
 
-Populate "tasks" whenever new tasks should be created.
+Populate "tasks" whenever new tasks should be created. Every task needs a description that says what it involves and where it came from (the request, email, meeting or conversation), so it still makes sense days later; never create a task whose title is the only information.
 
 Populate "questions" only if clarification is genuinely required.
 
@@ -508,6 +511,13 @@ return response ??
         };
     }
 
+    /// <summary>The answer when the web asks to approve or send prepared messages, or close a loop: done at the desk only.</summary>
+    private static GuardianActionResponse RemoteRefusal(string actionType) => new()
+    {
+        ActionType = actionType + "Refused",
+        Message = Nekomata.Core.Guardian.Desktop.CommandAuthority.RemoteSendMessage
+    };
+
     private async Task<GuardianActionResponse> SendChasesAsync(GuardianConversationRequest request)
     {
         var now = new DateTimeOffset(request.CurrentTime, TimeZoneInfo.Local.GetUtcOffset(request.CurrentTime));
@@ -544,7 +554,7 @@ return response ??
 
         Avoid headings unless they improve readability.
 
-        Prefer short paragraphs and bullet points.
+        Prefer short paragraphs; use bullet points only for a genuine list of three or more items.
 
         Use the user's workspace to provide recommendations rather than generic advice.
 
@@ -567,6 +577,7 @@ return response ??
         or missing, say you don't have enough to judge rather than sounding certain, and never give a confidence percentage.
 
         {(FormalManner.Enabled ? FormalManner.Instruction : "")}
+        {GuardianPersonality.Instruction(GuardianPersonality.Level)}
 
         CURRENT LOCAL TIME
         Date and time: {currentTime:dddd dd MMMM yyyy HH:mm:ss}
@@ -688,12 +699,9 @@ return response ??
     NekomataProject project)
     {
         var lifecycle =
-            string.Equals(
-                project.Status,
-                "Completed",
-                StringComparison.OrdinalIgnoreCase)
-                ? "Completed / archived"
-                : "Active";
+            string.Equals(project.Status, "Completed", StringComparison.OrdinalIgnoreCase) ? "Completed / archived"
+            : string.Equals(project.Status, "On Hold", StringComparison.OrdinalIgnoreCase) ? "Paused (on hold)"
+            : "Active";
 
         return $"""
         Project ID: {project.Id}
@@ -734,10 +742,13 @@ return response ??
     private static string BuildTaskContext(
     NekomataTask task)
     {
+        var gate = Nekomata.Core.Workspace.TaskActionability.Assess(task, DateTime.Now);
         return $"""
         Task ID: {task.Id}
         Project ID: {task.ProjectId?.ToString() ?? "None"}
         Title: {task.Title}
+        State: {gate.State}
+        Actionable now: {(gate.Actionable ? "Yes" : $"No. {gate.Reason} Next step: {gate.NextStep}")}
         Priority score: {task.PriorityScore}
         Priority: {task.Priority}
         Estimated time: {task.EstimatedMinutes} minutes
@@ -754,7 +765,9 @@ return response ??
                 ? "No local tasks loaded. Imported work items, including Microsoft tasks, are listed in the connected sources below."
                 : "No open tasks currently loaded.";
 
-        return string.Join(
+        return "Never propose calendar time for a task whose \"Actionable now\" is No (waiting, blocked, on hold, a " +
+               "prerequisite not done, or not yet started); offer its next step instead, such as a short follow-up, and say why." +
+               Environment.NewLine + Environment.NewLine + string.Join(
             Environment.NewLine +
             Environment.NewLine,
             workspace.Tasks.Select(BuildTaskContext));

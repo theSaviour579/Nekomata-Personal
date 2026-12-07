@@ -13,7 +13,7 @@ namespace Nekomata.UI.ViewModels;
 // and it celebrates, briefly, when the overdue list clears.
 public partial class MainViewModel
 {
-    private static readonly Color CoreAmber = Color.FromRgb(0xFF, 0xC8, 0x57);
+    private static readonly Color CoreAmber = Color.FromRgb(0xF2, 0xB8, 0x4B);
 
     private static readonly string[] QuietLines =
     [

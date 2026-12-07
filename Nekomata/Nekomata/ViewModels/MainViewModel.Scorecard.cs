@@ -27,6 +27,9 @@ public partial class MainViewModel
         Think("Looking at how my judgement held up");
         var days = period.Contains("month", StringComparison.OrdinalIgnoreCase) ? 30 : 7;
         var text = await BuildScorecardAsync(days);
+        await RefreshQuietSourcesAsync();
+        var quiet = QuietSourcesSummary();
+        if (quiet.Length > 0) text += $"\n\n{quiet}";
         ShowPaletteResponse(text);
         await SpeakGuardianAsync(text.Split('\n').Skip(2).FirstOrDefault() ?? "Here's how I did.", true);
     }

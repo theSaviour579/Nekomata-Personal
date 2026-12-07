@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Nekomata.AI.Interfaces;
+using Nekomata.Core.Operations;
 using Nekomata.Integrations.MicrosoftGraph.Calendar;
 using Nekomata.Integrations.MicrosoftGraph.Context;
 using Nekomata.Integrations.MicrosoftGraph.Authentication;
@@ -49,18 +50,38 @@ public partial class MainViewModel
         }
     }
 
-    /// <summary>Each start-up: a quick systems check (no AI call), announced in one line.</summary>
+    /// <summary>Each start-up: a quick systems check (no AI call), announced in one line. It waits for the start-up
+    /// components to settle (ready, or degraded after their retries) instead of a fixed delay, so a voice still loading isn't
+    /// reported as broken.</summary>
     private async Task BootSystemsCheckAsync()
     {
         await Task.Delay(TimeSpan.FromSeconds(8));
+        await Startup.WaitAllSettledAsync(TimeSpan.FromMinutes(3));
         await SelfCheckAsync(onDemand: false, boot: true);
+    }
+
+    /// <summary>A start-up component's result for the self-check, or null when it isn't tracked.</summary>
+    private SelfCheckResult? StartupCheck(string name, string fix)
+    {
+        if (Startup.Status(name) is not { } s) return null;
+        return s.State switch
+        {
+            StartupState.Ready => new(s.Label, true, s.Detail),
+            StartupState.NotConfigured => new(s.Label, false, s.Detail, fix, Optional: true),
+            StartupState.Degraded => new(s.Label, false, $"unavailable, still retrying: {(s.LastError.Length > 0 ? s.LastError : s.Detail)}", fix),
+            _ => new(s.Label, false, $"still starting ({s.Detail}){(s.LastError.Length > 0 ? $"; last error: {s.LastError}" : "")}", fix),
+        };
     }
 
     private async Task SelfCheckAsync(bool onDemand, bool boot = false)
     {
         if (_selfChecking) return;
         _selfChecking = true;
-        if (onDemand) Think("Checking every connection");
+        if (onDemand)
+        {
+            Think("Checking every connection");
+            Startup.RetryAllNow(); // anything degraded is tried again straight away
+        }
         try
         {
             var now = DateTimeOffset.Now;
@@ -124,12 +145,25 @@ public partial class MainViewModel
             // warning left by an older build so Guardian does not keep announcing an issue that no longer exists.
             foreach (var r in results.Where(r => r.Ok || r.Optional))
                 ResolveAttentionByPrefix($"selfcheck:{r.Name.ToLowerInvariant()}:");
+            // Guardian's own faults are always shown straight away (they used to be queued, so "details are in Needs you"
+            // pointed at an empty list). If one still can't be shown, the details go on screen instead.
+            var notShown = new List<SelfCheckResult>();
+            foreach (var r in broken)
+            {
+                var key = $"selfcheck:{r.Name.ToLowerInvariant()}:{now:yyyyMMdd}";
+                var raised = AttentionItems.FirstOrDefault(x => x.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+                if (raised is not null && raised.InterruptionReleasedAt is null) raised.InterruptionReleasedAt = DateTimeOffset.Now;
+                if (raised is null || !VisibleAttentionItems.Contains(raised)) notShown.Add(r);
+            }
+            if (broken.Count > 0) { SaveAttentionItems(); RaiseAttentionSummaryChanged(); }
+            if (notShown.Count > 0)
+                GuardianResponse = "SELF-CHECK\n" + string.Join("\n", notShown.Select(r => $"✗ {r.Name}: {r.Detail}{(r.Fix.Length == 0 ? "" : $"\n    Fix: {r.Fix}")}"));
 
             var lagging = JobHealthLines();
             if (boot)
             {
                 // The start-up announcement: one line, then the details only if something's wrong.
-                var line = broken.Count == 0 ? "All systems online." : $"Systems online, except {JoinNames(broken.Select(b => b.Name).Take(3).ToList())}. Details are in the Needs You panel on Home; select See All.";
+                var line = broken.Count == 0 ? "All systems online." : $"Systems online, except {JoinNames(broken.Select(b => b.Name).Take(3).ToList())}. Details are {(notShown.Count > 0 ? "in the conversation" : "in the Needs You panel on Home; select See All")}.";
                 if (lagging.Count > 0) line += lagging.Count == 1 ? $" One background job is lagging: {lagging[0]}." : $" {lagging.Count} background jobs are lagging.";
                 Think(line);
                 await SpeakGuardianAsync(line);

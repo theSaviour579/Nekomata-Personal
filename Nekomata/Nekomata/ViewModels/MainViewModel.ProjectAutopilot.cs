@@ -1,3 +1,4 @@
+using Nekomata.Core.State.Ledgers;
 using System.IO;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
@@ -177,7 +178,7 @@ public partial class MainViewModel
         try
         {
             await _services.GetRequiredService<IEmailService>().CreateNewDraftAsync([], draft.Subject, draft.Body);
-            File.WriteAllText(WeeklyUpdateMarker(DateTimeOffset.Now), "done");
+            MarkerFiles.TryCreate(WeeklyUpdateMarker(DateTimeOffset.Now), "done"); // A1.2: atomic, never half-written
             RecordDone("Drafted the weekly projects update in Outlook Drafts.");
             RaiseAttention($"project-update:{DateTime.Today:yyyyMMdd}", "Projects", "Info", "Weekly projects update drafted",
                 "It's in Outlook Drafts with no recipients: check it, add who it's for and send it yourself.", "open_email");

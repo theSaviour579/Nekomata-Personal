@@ -63,9 +63,8 @@ public partial class HomeView : UserControl
         var width = ActualWidth;
         if (width <= 0) return;
 
-        var core = Math.Clamp(width * 0.4, 420, 560);
-        CoreHost.Width = core;
-        CoreHost.Height = core;
+        // The reactor: 440 at full width, smaller on a narrow screen. Its height follows its width.
+        CoreHost.Width = Math.Clamp(width * 0.32, 340, 440);
 
         var narrow = width < 1150;
         if (_narrow != narrow)
@@ -88,8 +87,8 @@ public partial class HomeView : UserControl
                 Place(NeedsPane, 0, 2, 1);
                 NowPane.HorizontalAlignment = HorizontalAlignment.Right;
                 NeedsPane.HorizontalAlignment = HorizontalAlignment.Left;
-                NowPane.Margin = new Thickness(0, 0, 24, 0);
-                NeedsPane.Margin = new Thickness(24, 0, 0, 0);
+                NowPane.Margin = new Thickness(0, 0, 28, 0);
+                NeedsPane.Margin = new Thickness(28, 0, 0, 0);
             }
         }
 
@@ -97,13 +96,12 @@ public partial class HomeView : UserControl
         if (_stackOps != stackOps)
         {
             _stackOps = stackOps;
-            Place(ProjectsPane, 0, 0, stackOps ? 3 : 1);
-            Place(CommitPane, stackOps ? 1 : 0, stackOps ? 0 : 2, stackOps ? 3 : 1);
-            CommitPane.Margin = stackOps ? new Thickness(0, 30, 0, 0) : new Thickness(0);
-            Place(TeamsAsksPane, 0, 0, stackOps ? 3 : 1);
-            Place(TeamsUpdatesPane, stackOps ? 1 : 0, stackOps ? 0 : 2, stackOps ? 3 : 1);
-            TeamsUpdatesPane.Margin = stackOps ? new Thickness(0, 30, 0, 0) : new Thickness(0);
-            SignalsGrid.Columns = stackOps ? 2 : 4;
+            // Side-by-side panels stack on a narrow screen; each panel carries its own spacing below.
+            Place(OpsLeft, 0, 0, stackOps ? 3 : 1);
+            Place(OpsRight, stackOps ? 1 : 0, stackOps ? 0 : 2, stackOps ? 3 : 1);
+            Place(CommitPane, 0, 0, stackOps ? 3 : 1);
+            Place(WeekPane, stackOps ? 1 : 0, stackOps ? 0 : 2, stackOps ? 3 : 1);
+            SignalsGrid.Columns = stackOps ? 3 : 5;
         }
     }
 
@@ -148,7 +146,7 @@ public partial class HomeView : UserControl
             });
         }
         var caret = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(530)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
-        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x42, 0xD9, 0xFF));
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x38, 0xD3, 0xE6));
         CaretRun.Foreground = brush;
         brush.BeginAnimation(System.Windows.Media.Brush.OpacityProperty, caret);
     }

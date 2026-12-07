@@ -36,7 +36,27 @@ public class NekomataTask
 
     public bool IsScheduled { get; set; }
 
+    /// <summary>Why the task can't proceed (stored from schema v39; was in memory only before).</summary>
     public string? BlockingReason { get; set; }
+
+    /// <summary>
+    /// Actionability within an open task: Ready, In Progress, Waiting on Colleague, Waiting on Supplier,
+    /// Awaiting Decision, Blocked or Future. On Hold and Completed stay in <see cref="Status"/>, which keeps its
+    /// existing meaning (Open, On Hold, Completed) for every other reader.
+    /// </summary>
+    public string WorkState { get; set; } = "Ready";
+
+    /// <summary>The person or organisation the task is waiting on.</summary>
+    public string? WaitingOn { get; set; }
+
+    /// <summary>When to chase: a due follow-up is its own small step; the task itself stays where it is.</summary>
+    public DateTime? FollowUpAt { get; set; }
+
+    /// <summary>Not to be started before this date.</summary>
+    public DateTime? ActionableFrom { get; set; }
+
+    /// <summary>Existing tasks this one depends on, with their current status (assistant.task_dependencies).</summary>
+    public List<TaskDependencyRef> Dependencies { get; set; } = [];
 
     public int ActualMinutes { get; set; }
 
@@ -83,4 +103,14 @@ public class NekomataTask
             Status,
             "Completed",
             StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A prerequisite task: this task can't start until it is completed.</summary>
+public sealed class TaskDependencyRef
+{
+    public long TaskId { get; set; }
+    public long DependsOnTaskId { get; set; }
+    public string Title { get; set; } = "";
+    public string Status { get; set; } = "";
+    public bool IsResolved => string.Equals(Status, "Completed", StringComparison.OrdinalIgnoreCase);
 }
