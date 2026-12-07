@@ -46,7 +46,7 @@ public sealed class NeedsYouPreferencesStoreTests : IDisposable
         Assert.Equal(4, quiet.Values.Count);
         Assert.Contains("teams", quiet.Values); // case-insensitive, as before
 
-        Assert.Contains("HALO CHASE", store.LoadKeepLoud().Values);
+        Assert.Contains("EMAIL CHASE", store.LoadKeepLoud().Values);
 
         var never = store.LoadNeverSuggest().Values;
         Assert.Contains("ReplanAsync", never);

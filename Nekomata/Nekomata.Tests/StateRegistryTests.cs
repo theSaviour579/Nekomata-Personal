@@ -26,7 +26,7 @@ public sealed partial class StateRegistryTests
     public void The_default_registry_is_complete_and_consistent()
     {
         var registry = StateRegistrations.CreateDefault();
-        Assert.Equal(21, registry.All.Count); // 3 A1.1 preferences + IT expenditure added suppliers + 11 A1.2 handled-state items + 6 A1.2 marker families
+        Assert.Equal(15, registry.All.Count); // 3 preferences + 8 handled-state items + 4 marker families
         Assert.Empty(registry.Validate());
         Assert.NotNull(registry.FindByLocation(StateStorage.LocalJsonFile, "NEEDS-YOU-KEEP.json"));
         Assert.Equal(StateRegistrations.LedgerPreparedReplies, registry.FindCovering("prepared-replies.json")?.Id);

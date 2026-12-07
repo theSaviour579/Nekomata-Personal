@@ -72,7 +72,7 @@ public sealed class HandledLedgerTests : IDisposable
             JsonSerializer.Serialize(new Dictionary<string, DateTimeOffset> { ["Email:1"] = recent, ["old"] = DateTimeOffset.Now.AddDays(-40) }));
         var resolved = new ResolvedAttentionStore(StateRegistrations.ResolvedAttentionKeys, _folder, new StateEstablishment(_folder)).Load();
         Assert.Equal(LedgerAvailability.Ready, resolved.Availability);
-        Assert.True(resolved.Keys.ContainsKey("halo:1")); // case-insensitive, as before
+        Assert.True(resolved.Keys.ContainsKey("email:1")); // case-insensitive, as before
         Assert.False(resolved.Keys.ContainsKey("old"));   // the existing 30-day window
     }
 

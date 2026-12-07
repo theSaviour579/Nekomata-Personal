@@ -76,7 +76,6 @@ public sealed class DesktopCommandsTests
     [InlineData("I'm going into a meeting", "meeting")]
     [InlineData("I'm back", "back")]
     [InlineData("I'm finishing for today", "end of day")]
-    [InlineData("Get my development environment ready", "development")]
     public void Scene_phrases_run_protocols(string text, string protocol)
     {
         var m = GuardianCommandParser.Parse(text);
