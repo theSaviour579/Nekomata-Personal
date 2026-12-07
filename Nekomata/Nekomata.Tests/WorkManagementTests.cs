@@ -115,7 +115,7 @@ public sealed class WorkManagementTests
     {
         var tasks = Sample.Select(Clone).ToList();
         IReadOnlyList<NekomataProject> projects = [Migration, Empty];
-        long[] Ids(WorkBoardFilter f) => WorkBoard.Build(tasks, projects, [], f).SelectMany(p => p.Tasks).Select(t => t.Task.Id).OrderBy(i => i).ToArray();
+        long[] Ids(WorkBoardFilter f) => WorkBoard.Build(tasks, projects, [], f, "David").SelectMany(p => p.Tasks).Select(t => t.Task.Id).OrderBy(i => i).ToArray();
 
         Assert.Equal(new long[] { 10, 11, 13, 14 }, Ids(new()));                                   // default: not completed
         Assert.Equal(new long[] { 12 }, Ids(new(WorkBoard.Completed)));

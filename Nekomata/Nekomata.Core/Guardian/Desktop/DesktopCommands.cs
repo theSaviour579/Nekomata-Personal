@@ -173,7 +173,6 @@ public static class SceneRoutines
         ("meeting", ["i'm going into a meeting", "im going into a meeting", "going into a meeting", "heading into a meeting", "i'm off to a meeting", "meeting time", "i'm about to go into a meeting"]),
         ("back", ["i'm back", "im back", "i'm back at my desk", "back at my desk", "i've just got back", "i'm back now", "back now"]),
         ("end of day", ["i'm finishing for today", "im finishing for today", "i'm finishing for the day", "finishing for today", "i'm done for the day", "i'm done for today", "that's me done", "that's me for today", "i'm heading home", "calling it a day", "i'm off home", "finishing up for the day"]),
-        ("development", ["get my development environment ready", "get my dev environment ready", "set up my dev environment", "set up my development environment", "dev environment", "development environment", "get me set up for development", "set up for coding"]),
     ];
 
     public static string? ProtocolFor(string text)

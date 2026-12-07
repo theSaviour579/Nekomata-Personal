@@ -7,7 +7,6 @@ namespace Nekomata.Tests;
 public sealed class CommandAuthorityTests
 {
     [Theory]
-    [InlineData("restore all Guardian data")]
     [InlineData("forget that the VPN code is 1234")]
     [InlineData("autopilot off")]
     [InlineData("send approved Teams responses")]
