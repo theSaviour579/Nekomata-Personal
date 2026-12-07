@@ -546,7 +546,7 @@ public partial class MainViewModel
                     MissionStartedAt ?? DateTime.Now,
                     elapsed,
                     CaptureMissionWorkSegments(MissionStartedAt ?? DateTime.Now, elapsed));
-            // Everything after the task itself is bookkeeping against online services (calendar, Halo, the dashboard).
+            // Everything after the task itself is bookkeeping against online services (the calendar, the dashboard).
             // A slow one used to fail the whole "Done" with a timeout and leave the focus screen stuck; now each step
             // is tried on its own and anything that didn't happen is mentioned, while the mission still completes.
             var skipped = new List<string>();

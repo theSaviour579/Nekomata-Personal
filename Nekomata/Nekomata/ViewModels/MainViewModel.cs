@@ -230,8 +230,6 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PreferredMediaActionLabel));
         OnPropertyChanged(nameof(SpotifyControlsVisibility));
         _ = InitialisePreferredMediaAsync();
-        if (showSplash)
-            _ = OpenStartupLinksAsync(automatic: true);
     }
 
     // ============================================================
@@ -349,6 +347,8 @@ public partial class MainViewModel : ObservableObject
                 LoadingStatus = "Guardian is ready.";
             if (showSplash)
                 _ = InitialisePreferredMediaAsync();
+            if (showSplash)
+                _ = OpenStartupLinksAsync(automatic: true);
             if (showSplash)
                 _ = CheckForUpdatesAsync();
             if (showSplash)

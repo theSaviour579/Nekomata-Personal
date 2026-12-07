@@ -49,8 +49,7 @@ public static class ContextPlans
             $"What it was: {s.Describe()}.\n" +
             (s.Summary.Length > 0 ? $"Where it had got to: {s.Summary}\n" : "") +
             (s.Keywords.Count > 0 ? $"Search words: {string.Join(", ", s.Keywords)}\n" : "") +
-            (s.TicketId is { } id ? $"Reference: #{id}.
-" : "") +
+            (s.TicketId is { } id ? $"Reference: #{id}.\n" : "") +
             "Say \"get everything ready to investigate it\" after starting this task to pick it up again.";
         return new(title, description, due);
     }
